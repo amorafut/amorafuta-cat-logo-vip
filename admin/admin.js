@@ -113,7 +113,8 @@ async function loadBfReservations(){
   }).join(''):'<tr><td colspan="7" style="text-align:center;color:#999">Nenhum pedido Black Friday registrado.</td></tr>';
   body.querySelectorAll('.bf-confirm-order').forEach(btn=>btn.onclick=()=>confirmBfOrder(btn.dataset.order,btn));
   body.querySelectorAll('.bf-cancel-order').forEach(btn=>btn.onclick=()=>cancelBfOrder(btn.dataset.order,btn));
-  body.querySelectorAll('.bf-save-shipping').forEach(btn=>btn.onclick=()=>saveBfShipping(btn.dataset.order,btn));\n  body.querySelectorAll('.bf-save-tracking').forEach(btn=>btn.onclick=()=>saveBfTracking(btn.dataset.order,btn));
+  body.querySelectorAll('.bf-save-shipping').forEach(btn=>btn.onclick=()=>saveBfShipping(btn.dataset.order,btn));
+  body.querySelectorAll('.bf-save-tracking').forEach(btn=>btn.onclick=()=>saveBfTracking(btn.dataset.order,btn));
  }catch(e){
   body.innerHTML='<tr><td colspan="7" style="color:#c44">Não foi possível carregar as reservas: '+esc(e.message||e)+'</td></tr>';
  }
