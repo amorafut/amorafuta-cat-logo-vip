@@ -296,3 +296,19 @@ button:disabled{opacity:1}
  .photo .badge{top:43px;left:8px;right:auto;padding:5px 7px;font-size:7px;letter-spacing:.35px;line-height:1.2;white-space:nowrap;max-width:none}
  .photo .version-badge{top:8px;right:8px;left:auto;padding:5px 7px;font-size:7px;letter-spacing:.3px;line-height:1.2;white-space:nowrap;max-width:calc(100% - 16px)}
 }
+
+
+/* Atalho visível para acompanhamento de pedidos em celulares */
+.mobile-track-link{display:none}
+@media(max-width:820px){
+ .mobile-track-link{
+  display:flex;align-items:center;justify-content:center;gap:10px;
+  width:calc(100% - 30px);min-height:42px;margin:0 auto 11px;
+  padding:9px 14px;border:1px solid #ff0b75;border-radius:8px;
+  background:linear-gradient(100deg,rgba(255,11,117,.18),rgba(255,11,117,.07));
+  color:#fff;text-decoration:none;font-size:12px;font-weight:900;
+  letter-spacing:.35px;box-shadow:0 5px 18px rgba(255,11,117,.12)
+ }
+ .mobile-track-link>span:first-child{color:#ff5b9c;font-size:17px}
+ .mobile-track-arrow{margin-left:auto;color:#ff8fbd;font-size:22px;line-height:12px}
+}
