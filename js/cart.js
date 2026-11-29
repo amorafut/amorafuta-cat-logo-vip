@@ -48,6 +48,9 @@ async function checkoutCart(){
  const c=getCart();if(!c.length||checkoutLoading)return;
  if(!selectedFreight){alert('Informe o CEP e calcule o frete. Depois, selecione uma opção de entrega.');return}
  if(c.some(i=>!i.id||!i.size)){alert('Há um produto sem identificação ou tamanho. Volte ao produto, selecione o tamanho e tente novamente.');return}
+ const customerName=document.getElementById('checkoutName')?.value.trim()||'';
+ const customerEmail=document.getElementById('checkoutEmail')?.value.trim().toLowerCase()||'';
+ if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(customerEmail)){alert('Informe um e-mail válido. Ele será usado para acompanhar seus pedidos.');return}
  const button=document.querySelector('.cart-checkout');
  checkoutLoading=true;if(button){button.disabled=true;button.textContent='Reservando estoque…'}
  const waWindow=window.open('about:blank','_blank');
@@ -55,7 +58,7 @@ async function checkoutCart(){
   const cfg=window.AMORA_SUPABASE_CONFIG;
   if(!cfg?.url||!cfg?.publishableKey)throw new Error('Configuração do ambiente de teste não encontrada.');
   const items=c.map(i=>({product_id:String(i.id),size:String(i.size).toUpperCase(),quantity:Math.max(1,Math.floor(Number(i.qty)||1))}));
-  const response=await fetch(cfg.url+'/rest/v1/rpc/amora_bf_reserve_order',{method:'POST',headers:{'Content-Type':'application/json',apikey:cfg.publishableKey,Authorization:'Bearer '+cfg.publishableKey},body:JSON.stringify({p_items:items,p_shipping_method:selectedFreight._name,p_shipping_amount:shippingPrice(),p_customer_name:null,p_customer_phone:null})});
+  const response=await fetch(cfg.url+'/rest/v1/rpc/amora_bf_reserve_order_with_email',{method:'POST',headers:{'Content-Type':'application/json',apikey:cfg.publishableKey,Authorization:'Bearer '+cfg.publishableKey},body:JSON.stringify({p_items:items,p_shipping_method:selectedFreight._name,p_shipping_amount:shippingPrice(),p_customer_name:customerName,p_customer_phone:null,p_customer_email:customerEmail})});
   let data;try{data=await response.json()}catch{data=null}
   if(!response.ok)throw new Error(data?.message||data?.details||('Falha ao reservar estoque (HTTP '+response.status+').'));
   const orderId=data?.order_id,expiresAt=data?.expires_at;
@@ -81,7 +84,7 @@ async function checkoutCart(){
  }
 }
 const CART_ICON='<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 6h3l2.2 13.2a2 2 0 0 0 2 1.7h11.9a2 2 0 0 0 1.9-1.5L28 10H8"/><circle cx="12.5" cy="26" r="2"/><circle cx="24" cy="26" r="2"/></svg>';
-function cartHTML(){return '<div id="cartOverlay" class="cart-overlay" onclick="if(event.target===this)closeCart()"></div><aside id="cartDrawer" class="cart-drawer"><div class="cart-head"><div><small>AMORA FUT</small><h2>Seu carrinho</h2></div><button class="cart-close" onclick="closeCart()">×</button></div><div id="cartItems" class="cart-items"></div><div class="cart-foot"><div id="cartFreight" class="cart-freight"></div><div class="cart-total"><span>Subtotal</span><strong id="cartSubtotal">R$ 0,00</strong></div><div class="cart-total"><span>Frete</span><strong id="cartShipping">A calcular</strong></div><div class="cart-total cart-grand-total"><span>Total com frete</span><strong id="cartTotal">R$ 0,00</strong></div><button class="cart-checkout" onclick="checkoutCart()">Finalizar pelo WhatsApp</button><button class="cart-continue" onclick="closeCart()">Continuar comprando</button></div></aside><button id="cartFloat" class="cart-float" onclick="openCart()" aria-label="Abrir carrinho">'+CART_ICON+'<b id="cartBadge">0</b></button>'}
+function cartHTML(){return '<div id="cartOverlay" class="cart-overlay" onclick="if(event.target===this)closeCart()"></div><aside id="cartDrawer" class="cart-drawer"><div class="cart-head"><div><small>AMORA FUT</small><h2>Seu carrinho</h2></div><button class="cart-close" onclick="closeCart()">×</button></div><div id="cartItems" class="cart-items"></div><div class="cart-foot"><label class="checkout-label" for="checkoutName">Seu nome</label><input id="checkoutName" class="checkout-input" type="text" autocomplete="name" placeholder="Nome completo"><label class="checkout-label" for="checkoutEmail">E-mail para acompanhar o pedido *</label><input id="checkoutEmail" class="checkout-input" type="email" autocomplete="email" required placeholder="voce@email.com"><div id="cartFreight" class="cart-freight"></div><div class="cart-total"><span>Subtotal</span><strong id="cartSubtotal">R$ 0,00</strong></div><div class="cart-total"><span>Frete</span><strong id="cartShipping">A calcular</strong></div><div class="cart-total cart-grand-total"><span>Total com frete</span><strong id="cartTotal">R$ 0,00</strong></div><button class="cart-checkout" onclick="checkoutCart()">Finalizar pelo WhatsApp</button><button class="cart-continue" onclick="closeCart()">Continuar comprando</button></div></aside><button id="cartFloat" class="cart-float" onclick="openCart()" aria-label="Abrir carrinho">'+CART_ICON+'<b id="cartBadge">0</b></button>'}
 function renderFreight(){
  const box=document.getElementById('cartFreight');if(!box)return;
  const options=freightOptions.length?'<div class="freight-options">'+freightOptions.map(x=>'<label class="freight-option"><input type="radio" name="freightOption" value="'+safeText(x._id)+'" '+(selectedFreight&&selectedFreight._id===x._id?'checked':'')+' onchange="chooseFreight(this.value)"><span><b>'+safeText(x._name)+'</b><small>'+(x.delivery_time?'Prazo informado: '+safeText(x.delivery_time)+' dias':'')+'</small></span><strong>'+money(x.price)+'</strong></label>').join('')+'</div>':'';
