@@ -50,7 +50,7 @@ async function checkoutCart(){
  if(c.some(i=>!i.id||!i.size)){alert('Há um produto sem identificação ou tamanho. Volte ao produto, selecione o tamanho e tente novamente.');return}
  const customerName=document.getElementById('checkoutName')?.value.trim()||'';
  const customerEmail=document.getElementById('checkoutEmail')?.value.trim().toLowerCase()||'';
- if(!/^[^\s@]+@[^\s@]+\\.[^\s@]+$/.test(customerEmail)){alert('Informe um e-mail válido. Ele será usado para acompanhar seus pedidos.');return}
+ if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customerEmail)){alert('Informe um e-mail válido. Ele será usado para acompanhar seus pedidos.');return}
  const button=document.querySelector('.cart-checkout');
  checkoutLoading=true;if(button){button.disabled=true;button.textContent='Reservando estoque…'}
  const waWindow=window.open('about:blank','_blank');
