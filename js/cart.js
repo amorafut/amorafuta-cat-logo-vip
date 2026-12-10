@@ -5,8 +5,10 @@ function getCart(){try{return JSON.parse(localStorage.getItem(CART_KEY)||'[]')}c
 function saveCart(c){localStorage.setItem(CART_KEY,JSON.stringify(c));clearFreightQuote();renderCart();if(freightCep.length===8&&c.length)quoteFreight()}
 function cartCount(){return getCart().reduce((n,i)=>n+Number(i.qty||0),0)}
 function calcWholesale(version,price,fallback=0){const v=String(version||'');if(/jogador/i.test(v))return 110;if(/torcedor/i.test(v))return 90;return Number(fallback||0)}
-function cartTotal(){const c=getCart(),qty=c.reduce((n,i)=>n+Math.max(0,Number(i.qty)||0),0);return c.reduce((s,i)=>{const v=String(i.version||'')+' '+String(i.name||'');const wholesale=calcWholesale(v,i.price,i.wholesalePrice);const unit=qty>=5&&wholesale>0?wholesale:Number(i.price||0);return s+unit*Math.max(0,Number(i.qty)||0)},0)}
-function effectivePrice(i){const c=getCart(),qty=c.reduce((n,x)=>n+Math.max(0,Number(x.qty)||0),0);const version=String(i.version||'')+' '+String(i.name||'');const wholesale=calcWholesale(version,i.price,i.wholesalePrice);return qty>=5&&wholesale>0?wholesale:Number(i.price||0)}
+function isDia1212Promo(){const d=new Date();return d.getFullYear()===2026&&d.getMonth()===11&&d.getDate()===12;}
+function baseEffectivePrice(i){const c=getCart(),qty=c.reduce((n,x)=>n+Math.max(0,Number(x.qty)||0),0);const version=String(i.version||'')+' '+String(i.name||'');const wholesale=calcWholesale(version,i.price,i.wholesalePrice);return qty>=5&&wholesale>0?wholesale:Number(i.price||0)}
+function effectivePrice(i){return Math.max(0,baseEffectivePrice(i)-(isDia1212Promo()?10:0))}
+function cartTotal(){const c=getCart();return c.reduce((sum,i)=>sum+effectivePrice(i)*Math.max(0,Number(i.qty)||0),0)}
 let freightCep=(localStorage.getItem(CEP_KEY)||'').replace(/[^\d]/g,'').slice(0,8),freightOptions=[],selectedFreight=null,freightLoading=false,freightError='';
 function clearFreightQuote(){freightOptions=[];selectedFreight=null;freightError='';}
 function addToCart(p,size,qty=1){const c=getCart(),key=p.id+'::'+(size||'ÚNICO'),max=p.stock&&size?Number(p.stock[size]||0):null,found=c.find(i=>i.key===key);if(found)found.qty=max?Math.min(max,found.qty+qty):found.qty+qty;else c.push({key,id:p.id,name:p.name,team:p.team||'',version:p.version||'',price:Number(p.price||0),wholesalePrice:calcWholesale(p.version,p.price,p.wholesalePrice),size:size||'',qty:Number(qty||1),image:(p.images&&p.images[0])||p.image||'',stock:max});saveCart(c);openCart()}
@@ -49,8 +51,8 @@ function checkoutCart(){
  let t='Olá! Quero fazer um pedido na Amora Fut:\n\n';
  if(wholesaleActive)t+='🏷️ PREÇO DE ATACADO APLICADO ('+totalQty+' peças no pedido)\nValores por unidade e subtotal de cada item abaixo.\n\n';
  else t+='Preço de varejo: '+totalQty+' peça(s) no carrinho. Para liberar o atacado, adicione mais '+(5-totalQty)+' peça(s) (mínimo de 5).\n\n';
- c.forEach((i,n)=>{const unit=effectivePrice(i);t+=(n+1)+'. '+i.name+(i.size?' — tamanho '+i.size:'')+' — '+i.qty+' un. — '+(wholesaleActive?'atacado ':'varejo ')+money(unit)+'/un. — subtotal '+money(unit*i.qty)+'\n';});
- t+='\nCEP de entrega: '+freightCep+'\nFrete ('+selectedFreight._name+'): '+money(shippingPrice())+'\nSubtotal dos produtos: '+money(cartTotal())+'\nTotal com frete: '+money(orderTotal())+'\n\nGostaria de confirmar disponibilidade e pagamento.';
+ c.forEach((i,n)=>{const unit=effectivePrice(i),base=baseEffectivePrice(i);t+=(n+1)+'. '+i.name+(i.size?' — tamanho '+i.size:'')+' — '+i.qty+' un. — '+(wholesaleActive?'atacado ':'varejo ')+(isDia1212Promo()?money(base)+' com R$ 10,00 OFF = ':'')+money(unit)+'/un. — subtotal '+money(unit*i.qty)+'\n';});
+ if(isDia1212Promo())t+='\n🎉 PROMOÇÃO 12/12: desconto de R$ 10,00 por peça aplicado.\n';\n t+='\nCEP de entrega: '+freightCep+'\nFrete ('+selectedFreight._name+'): '+money(shippingPrice())+'\nSubtotal dos produtos: '+money(cartTotal())+'\nTotal com frete: '+money(orderTotal())+'\n\nGostaria de confirmar disponibilidade e pagamento.';
  window.open('https://wa.me/'+WA_CART+'?text='+encodeURIComponent(t),'_blank','noopener');
 }
 const CART_ICON='<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 6h3l2.2 13.2a2 2 0 0 0 2 1.7h11.9a2 2 0 0 0 1.9-1.5L28 10H8"/><circle cx="12.5" cy="26" r="2"/><circle cx="24" cy="26" r="2"/></svg>';
