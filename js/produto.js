@@ -10,7 +10,7 @@ function imageGallery(p){
  const imgs=(p.images&&p.images.length?p.images:(p.image?[p.image]:[]));
  if(!imgs.length)return '<div class="product-placeholder"><div class="shirt-mark">'+esc((p.name||'AF').split(/\s+/).map(x=>x[0]).slice(0,3).join('').toUpperCase())+'</div><span>AMORA FUT</span><small>CATÁLOGO VIP</small></div>';
  const first=imgs[0],avif=imageAvif(first);
- return '<div class="gallery-main"><picture>'+(avif?'<source id="mainProductImageAvif" type="image/avif" srcset="'+esc(avif)+'">':'')+'<img id="mainProductImage" src="'+esc(imageWebp(first))+'" alt="'+esc(p.name)+'" width="900" height="1200" decoding="async"></picture></div><div class="thumbs">'+imgs.map((x,i)=>'<button type="button" class="thumb '+(i===0?'active':'')+'" data-img="'+esc(imageWebp(x))+'" data-avif="'+esc(imageAvif(x))+'"><img src="'+esc(imageWebp(x))+'" alt=""></button>').join('')+'</div>';
+ return '<div class="gallery-main"><picture>'+'<source id="mainProductImageAvif" type="image/avif" srcset="'+esc(avif)+'">'+'<img id="mainProductImage" src="'+esc(imageWebp(first))+'" alt="'+esc(p.name)+'" width="900" height="1200" decoding="async"></picture></div><div class="thumbs">'+imgs.map((x,i)=>'<button type="button" class="thumb '+(i===0?'active':'')+'" data-img="'+esc(imageWebp(x))+'" data-avif="'+esc(imageAvif(x))+'"><img src="'+esc(imageWebp(x))+'" alt=""></button>').join('')+'</div>';
 }
 function sizeButtons(p){
  const stock=p.stock||{},sizes=['P','M','G','GG','3G'],managed=Object.keys(stock).length>0;
