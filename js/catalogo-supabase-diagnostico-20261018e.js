@@ -16,12 +16,15 @@ function isCat(p,cat){
 }
 function productImages(p){
  const raw=Array.isArray(p.images)?p.images:[];
- const all=raw.concat(p.image||[]).filter(x=>typeof x==='string'&&x.trim());
- return [...new Set(all)].slice(0,3);
+ const all=raw.concat(p.image||[]).filter(x=>(typeof x==='string'&&x.trim())||(x&&typeof x==='object'&&(x.webp||x.avif)));
+ return [...new Map(all.map(x=>{const o=typeof x==='string'?{webp:x}:x;return [o.webp||o.avif,o]})).values()].slice(0,3);
 }
+function imageWebp(x){return typeof x==='string'?x:(x&&(x.webp||x.avif))||'';}
+function imageAvif(x){return x&&typeof x==='object'?x.avif||'':'';}
 function visual(p){
  const imgs=productImages(p),src=imgs[0]||'';
- return src?'<img class="card-photo-image" src="'+esc(src)+'" alt="'+esc(p.name)+'" width="300" height="400" loading="lazy" decoding="async" onerror="this.style.display=&quot;none&quot;;this.parentElement.classList.add(&quot;no-image&quot;)">':'';
+ const avif=imageAvif(imgs[0]);
+ return src?'<picture>'+(avif?'<source type="image/avif" srcset="'+esc(avif)+'">':'')+'<img class="card-photo-image" src="'+esc(src)+'" alt="'+esc(p.name)+'" width="300" height="400" loading="lazy" decoding="async" onerror="this.style.display=&quot;none&quot;;this.parentElement.classList.add(&quot;no-image&quot;)"></picture>':'';
 }
 function card(p){
  const badge=p.soldOut?'ESGOTADO':(p.badge||''),imgs=productImages(p),href='produto.html?id='+encodeURIComponent(p.id);
@@ -33,7 +36,7 @@ function setCardPhoto(photo,next){
  if(imgs.length<2)return;
  const idx=(Number(photo.dataset.photoIndex||0)+next+imgs.length)%imgs.length;
  photo.dataset.photoIndex=String(idx);
- const img=photo.querySelector('.card-photo-image');if(img){img.src=imgs[idx];img.style.display='';}
+ const img=photo.querySelector('.card-photo-image');if(img){img.src=imageWebp(imgs[idx]);img.style.display='';}const source=photo.querySelector('picture source[type="image/avif"]');if(source){const avif=imageAvif(imgs[idx]);if(avif)source.srcset=avif;else source.removeAttribute('srcset');}
  photo.querySelectorAll('.photo-dot').forEach((dot,i)=>dot.classList.toggle('active',i===idx));
  const count=photo.querySelector('.photo-count');if(count)count.textContent=(idx+1)+'/'+imgs.length;
 }
