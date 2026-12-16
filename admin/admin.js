@@ -45,6 +45,7 @@ async function convertImagePair(file){
 }
 function storagePathFromUrl(url){try{const u=new URL(url),marker='/storage/v1/object/public/'+window.AMORA_SUPABASE_CONFIG.bucket+'/';const i=u.pathname.indexOf(marker);return i>=0?decodeURIComponent(u.pathname.slice(i+marker.length)):null;}catch(e){return null;}}
 async function uploadPending(p){
+ msg('CONVERSÃO AVIF/WEBP ATIVA — preparando fotos...');
  const imgs=[...(p.images||[])],bucket=db.storage.from(window.AMORA_SUPABASE_CONFIG.bucket);
  for(const item of pendingFiles){
   const pair=await convertImagePair(item.file),base=p.id+'/'+Date.now()+'-'+Math.random().toString(36).slice(2,9),avifPath=base+'.avif',webpPath=base+'.webp';
@@ -69,7 +70,7 @@ async function saveProduct(p){
  products=products.filter(x=>x.id!==p.id);products.unshift(p);
  const keepUrls=new Set((p.images||[]).flatMap(x=>typeof x==='string'?[x]:[x.webp,x.avif]).filter(Boolean));
  const obsoletePaths=oldImageUrls.filter(url=>!keepUrls.has(url)).map(storagePathFromUrl).filter(Boolean);
- if(obsoletePaths.length){const removed=await db.storage.from(window.AMORA_SUPABASE_CONFIG.bucket).remove(obsoletePaths);if(removed.error)console.warn('Não foi possível limpar fotos substituídas:',removed.error);}
+ if(obsoletePaths.length){const removed=await db.storage.from(window.AMORA_SUPABASE_CONFIG.bucket).remove(obsoletePaths);if(removed.error){msg('Produto salvo, mas o Supabase bloqueou a exclusão de '+obsoletePaths.length+' foto(s): '+removed.error.message,false);console.error('Falha ao excluir fotos antigas:',removed.error);}else{msg('Produto salvo. '+obsoletePaths.length+' foto(s) antiga(s) removida(s) do Storage.');}}
  pendingFiles=[];delete pendingFilesByProduct[p.id];delete pendingByProduct[p.id];
  originalImagesForEdit=JSON.parse(JSON.stringify(p.images||[]));renderList();updateStats();if(typeof renderSaleProducts==='function')renderSaleProducts();renderPreviews(p.images);
  msg('Produto salvo e confirmado no Supabase. Ele continuará cadastrado após recarregar o painel.');
