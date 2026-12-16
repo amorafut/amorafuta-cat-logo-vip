@@ -24,7 +24,7 @@ function imageAvif(x){return x&&typeof x==='object'?x.avif||'':'';}
 function visual(p){
  const imgs=productImages(p),src=imgs[0]||'';
  const avif=imageAvif(imgs[0]);
- return src?'<picture>'+(avif?'<source type="image/avif" srcset="'+esc(avif)+'">':'')+'<img class="card-photo-image" src="'+esc(src)+'" alt="'+esc(p.name)+'" width="300" height="400" loading="lazy" decoding="async" onerror="this.style.display=&quot;none&quot;;this.parentElement.classList.add(&quot;no-image&quot;)"></picture>':'';
+ return src?'<picture>'+'<source type="image/avif" srcset="'+esc(avif)+'">'+'<img class="card-photo-image" src="'+esc(src)+'" alt="'+esc(p.name)+'" width="300" height="400" loading="lazy" decoding="async" onerror="this.style.display=&quot;none&quot;;this.parentElement.classList.add(&quot;no-image&quot;)"></picture>':'';
 }
 function card(p){
  const badge=p.soldOut?'ESGOTADO':(p.badge||''),imgs=productImages(p),href='produto.html?id='+encodeURIComponent(p.id);
