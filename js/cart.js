@@ -46,12 +46,12 @@ function chooseFreight(id){selectedFreight=freightOptions.find(x=>x._id===String
 function checkoutCart(){
  const c=getCart();if(!c.length)return;
  if(!selectedFreight){alert('Informe o CEP e calcule o frete. Depois, selecione uma opção de entrega.');return}
- const totalQty=c.reduce((n,i)=>n+Number(i.qty||0),0),wholesaleActive=totalQty>=3;
- let t='Olá! Quero fazer um pedido na Amora Fut:\n\n';
- if(wholesaleActive)t+='🏷️ PREÇO ESPECIAL APLICADO ('+totalQty+' peças no pedido)\nValores por unidade e subtotal de cada item abaixo.\n\n';
- else t+='Preço normal: '+totalQty+' peça(s) no carrinho. Para liberar o atacado, adicione mais '+(3-totalQty)+' peça(s) (mínimo de 3).\n\n';
- c.forEach((i,n)=>{const unit=effectivePrice(i),base=baseEffectivePrice(i);t+=(n+1)+'. '+i.name+(i.size?' — tamanho '+i.size:'')+' — '+i.qty+' un. — '+(wholesaleActive?'atacado ':'varejo ')+(''')+money(unit)+'/un. — subtotal '+money(unit*i.qty)+'\n';});
- if(isDia1212Promo())t+='\n🎉 PROMOÇÃO 12/12: desconto de R$ 10,00 por peça aplicado.\n';\n t+='\nCEP de entrega: '+freightCep+'\nFrete ('+selectedFreight._name+'): '+money(shippingPrice())+'\nSubtotal dos produtos: '+money(cartTotal())+'\nTotal com frete: '+money(orderTotal())+'\n\nGostaria de confirmar disponibilidade e pagamento.';
+ const totalQty=c.reduce((n,i)=>n+Number(i.qty||0),0),discountActive=totalQty>=3;
+ let t='Olá! Quero fazer um pedido na Amora Fut:\\n\\n';
+ if(discountActive)t+='PREÇO ESPECIAL: R$ 50,00 por camisa ('+totalQty+' peças).\\n\\n';
+ else t+='Preço: R$ 55,00 por camisa. Adicione mais '+(3-totalQty)+' camisa(s) para pagar R$ 50,00 cada.\\n\\n';
+ c.forEach((i,n)=>{const unit=effectivePrice(i);t+=(n+1)+'. '+i.name+(i.size?' — tamanho '+i.size:'')+' — '+i.qty+' un. — '+money(unit)+'/un. — subtotal '+money(unit*i.qty)+'\\n';});
+ t+='\\nCEP de entrega: '+freightCep+'\\nFrete ('+selectedFreight._name+'): '+money(shippingPrice())+'\\nSubtotal dos produtos: '+money(cartTotal())+'\\nTotal com frete: '+money(orderTotal())+'\\n\\nAguardo confirmação do pedido.';
  window.open('https://wa.me/'+WA_CART+'?text='+encodeURIComponent(t),'_blank','noopener');
 }
 const CART_ICON='<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 6h3l2.2 13.2a2 2 0 0 0 2 1.7h11.9a2 2 0 0 0 1.9-1.5L28 10H8"/><circle cx="12.5" cy="26" r="2"/><circle cx="24" cy="26" r="2"/></svg>';
