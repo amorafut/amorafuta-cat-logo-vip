@@ -96,6 +96,65 @@ async function saveProduct(p){
  originalImagesForEdit=JSON.parse(JSON.stringify(p.images||[]));renderList();updateStats();if(typeof renderSaleProducts==='function')renderSaleProducts();renderPreviews(p.images);
  msg('Produto salvo e conferido no Supabase.');return p;
 }
+async function cleanupAllProductPhotos(){
+ const btn=$('#cleanupPhotos');if(btn)btn.disabled=true;
+ try{
+  msg('Conferindo produtos e fotos no Supabase...');
+  const {data:rows,error}=await db.from('amora_products').select('id,name,images');
+  if(error)throw error;
+  const keepPaths=new Set();
+  for(const row of rows||[]){
+   const first=Array.isArray(row.images)?row.images[0]:null;
+   const urls=typeof first==='string'?[first]:first?[first.webp,first.avif].filter(Boolean):[];
+   for(const url of urls){const path=storagePathFromUrl(url);if(path)keepPaths.add(path);}
+  }
+  const bucket=db.storage.from(window.AMORA_SUPABASE_CONFIG.bucket);
+  const allPaths=[];
+  async function scanFolder(folder){
+   let offset=0;
+   while(true){
+    const {data,error}=await bucket.list(folder,{limit:1000,offset,sortBy:{column:'name',order:'asc'}});
+    if(error)throw new Error('Não foi possível listar o Storage em '+(folder||'raiz')+': '+error.message);
+    const items=data||[];
+    for(const item of items){
+     const path=folder?folder+'/'+item.name:item.name;
+     if(item.id===null&&item.metadata==null){await scanFolder(path);}
+     else allPaths.push(path);
+    }
+    if(items.length<1000)break;
+    offset+=items.length;
+   }
+  }
+  await scanFolder('');
+  const deletePaths=allPaths.filter(path=>!keepPaths.has(path));
+  const productsToUpdate=(rows||[]).filter(row=>Array.isArray(row.images)&&row.images.length>1);
+  const keepLabel=keepPaths.size;
+  if(!confirm('LIMPEZA GERAL DO STORAGE\n\nProdutos encontrados: '+(rows||[]).length+'\nProdutos que terão fotos extras removidas do cadastro: '+productsToUpdate.length+'\nArquivos encontrados no Storage: '+allPaths.length+'\nArquivos que serão excluídos: '+deletePaths.length+'\nFotos principais preservadas: '+keepLabel+'\n\nA ação mantém somente a primeira foto de cada produto e apaga todos os outros arquivos deste bucket, inclusive arquivos órfãos. Não altera preços, estoque ou pedidos. Esta exclusão não pode ser desfeita. Deseja continuar?'))return;
+  for(let i=0;i<productsToUpdate.length;i++){
+   const row=productsToUpdate[i];
+   const {error:updateError}=await db.from('amora_products').update({images:row.images.slice(0,1)}).eq('id',row.id);
+   if(updateError)throw new Error('Falha ao ajustar as fotos de '+row.name+'. Nenhum arquivo foi excluído do Storage. '+updateError.message);
+   msg('Ajustando cadastro de imagens: '+(i+1)+' de '+productsToUpdate.length+' produtos...');
+  }
+  let deleted=0;
+  for(let i=0;i<deletePaths.length;i+=100){
+   const batch=deletePaths.slice(i,i+100);
+   const {error:removeError}=await bucket.remove(batch);
+   if(removeError)throw new Error('Cadastros ajustados; '+deleted+' arquivos foram excluídos antes de ocorrer uma falha no Storage: '+removeError.message);
+   deleted+=batch.length;
+   msg('Excluindo fotos extras: '+deleted+' de '+deletePaths.length+' arquivos...');
+  }
+  await loadData();
+  const {data:verifyRows,error:verifyDbError}=await db.from('amora_products').select('id,images');
+  if(verifyDbError)throw verifyDbError;
+  const remainingMulti=(verifyRows||[]).filter(row=>Array.isArray(row.images)&&row.images.length>1).length;
+  const {data:verifyRoot,error:verifyStorageError}=await bucket.list('',{limit:1000,offset:0});
+  if(verifyStorageError)throw verifyStorageError;
+  msg('Limpeza concluída: '+productsToUpdate.length+' cadastros ajustados e '+deleted+' arquivos excluídos. Produtos ainda com múltiplas fotos: '+remainingMulti+'.');
+  alert('Limpeza concluída. Cadastros com fotos extras ajustados: '+productsToUpdate.length+'. Arquivos excluídos do Storage: '+deleted+'. Fotos principais preservadas: '+keepLabel+'. Confira o status no painel.');
+ }catch(e){msg('Limpeza interrompida: '+(e.message||'erro desconhecido'),false);console.error(e);}
+ finally{if(btn)btn.disabled=false;}
+}
 async function migrateLegacyCatalog(){
  if(!confirm('Importar apenas os produtos que ainda não existem no Supabase? Os produtos já cadastrados serão preservados, sem sobrescrever seus preços, fotos ou estoque.'))return;
  const btn=$('#migrateLegacy');btn.disabled=true;msg('Lendo catálogo atual...');
@@ -132,7 +191,7 @@ $('#connect').onclick=async()=>{const email=$('#email').value.trim(),password=$(
 function slugify(value){return String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').replace(/-+/g,'-');}
 function uniqueSlug(value){const base=slugify(value);if(!base)return '';let candidate=base,n=2;while(products.some(p=>p.id===candidate&&p.id!==currentId)){candidate=base+'-'+n++;}return candidate;}
 $('#fName').addEventListener('input',()=>{if(!slugManuallyEdited)$('#fId').value=uniqueSlug($('#fName').value);});$('#fId').addEventListener('input',()=>{slugManuallyEdited=true;});
-$('#newProduct').onclick=newProduct;$('#migrateLegacy').onclick=migrateLegacyCatalog;$('#reload').onclick=()=>loadData().then(()=>msg('Produtos atualizados.')).catch(e=>msg(e.message,false));$('#changeToken').textContent='↪ Sair';$('#changeToken').onclick=async()=>{await db.auth.signOut();$('#app').classList.add('hidden');$('#authCard').classList.remove('hidden');$('#password').value='';msg('Sessão encerrada.');};$('#filter').oninput=renderList;$('#publish').onclick=publish;$('#cancel').onclick=()=>{if(currentId)edit(currentId);else $('#form').classList.add('hidden');};
+$('#newProduct').onclick=newProduct;$('#cleanupPhotos').onclick=cleanupAllProductPhotos;$('#migrateLegacy').onclick=migrateLegacyCatalog;$('#reload').onclick=()=>loadData().then(()=>msg('Produtos atualizados.')).catch(e=>msg(e.message,false));$('#changeToken').textContent='↪ Sair';$('#changeToken').onclick=async()=>{await db.auth.signOut();$('#app').classList.add('hidden');$('#authCard').classList.remove('hidden');$('#password').value='';msg('Sessão encerrada.');};$('#filter').oninput=renderList;$('#publish').onclick=publish;$('#cancel').onclick=()=>{if(currentId)edit(currentId);else $('#form').classList.add('hidden');};
 $('#delete').onclick=async()=>{if(!currentId)return;if(!confirm('Excluir este produto do Supabase?'))return;try{const {error}=await db.from('amora_products').delete().eq('id',currentId);if(error)throw error;products=products.filter(x=>x.id!==currentId);currentId=null;$('#form').classList.add('hidden');$('#emptyEditor').classList.remove('hidden');renderList();updateStats();msg('Produto excluído.');}catch(e){msg(e.message||'Erro ao excluir.',false);}};
 $('#form').onsubmit=async e=>{e.preventDefault();const p=readForm();if(!p.id||!p.name||!p.team){alert('Preencha ID, nome e time.');return;}if(products.some(x=>x.id===p.id&&x.id!==currentId)){alert('Esse ID já existe.');return;}const submit=$('#form button[type="submit"]');submit.disabled=true;try{await saveProduct(p);currentId=p.id;$('#editMode').textContent='EDITAR PRODUTO';$('#formTitle').textContent=p.name;$('#delete').style.visibility='visible';}catch(err){msg(err.message||'Não foi possível salvar.',false);}finally{submit.disabled=false;}};
 (async()=>{try{const cfg=window.AMORA_SUPABASE_CONFIG;if(!cfg||!cfg.url||!cfg.publishableKey)throw new Error('Configuração do Supabase não encontrada.');db=window.supabase.createClient(cfg.url,cfg.publishableKey);const {data}=await db.auth.getSession();if(data.session){const {data:admin}=await db.from('amora_admin_users').select('user_id').eq('user_id',data.session.user.id).maybeSingle();if(admin){$('#authCard').classList.add('hidden');$('#app').classList.remove('hidden');await loadData();}}db.auth.onAuthStateChange(async(_event,session)=>{if(!session){$('#app').classList.add('hidden');$('#authCard').classList.remove('hidden');}});}catch(e){msg(e.message||'Não foi possível iniciar o painel.',false);}})();
