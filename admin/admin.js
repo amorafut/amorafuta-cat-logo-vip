@@ -57,24 +57,44 @@ async function uploadPending(p){
  return imgs;
 }
 async function saveProduct(p){
- const oldImageUrls=originalImagesForEdit.flatMap(x=>typeof x==='string'?[x]:[x.webp,x.avif]).filter(Boolean);
+ // Usa o registro atual do banco como fonte confiável das fotos antigas.
+ const {data:before,error:beforeError}=await db.from('amora_products').select('id,images').eq('id',p.id).maybeSingle();
+ if(beforeError)throw new Error('Não foi possível conferir as fotos atuais antes de salvar: '+beforeError.message);
+ const oldImageUrls=(Array.isArray(before?.images)?before.images:[]).flatMap(x=>typeof x==='string'?[x]:[x&&x.webp,x&&x.avif]).filter(Boolean);
  p.images=await uploadPending(p);
  const row=toRow(p);
  const {data:saved,error}=await db.from('amora_products').upsert(row,{onConflict:'id'}).select('id,name,published,images,stock').single();
  if(error)throw error;
- if(!saved||saved.id!==p.id)throw new Error('O Supabase não confirmou o salvamento deste produto. Nenhuma confirmação foi exibida.');
+ if(!saved||saved.id!==p.id)throw new Error('O Supabase não confirmou o salvamento deste produto.');
  const {data:check,error:checkError}=await db.from('amora_products').select('id,name,published,images,stock').eq('id',p.id).maybeSingle();
  if(checkError)throw checkError;
- if(!check)throw new Error('O produto foi enviado, mas não foi encontrado na leitura de confirmação do Supabase. Confira as permissões antes de continuar.');
+ if(!check)throw new Error('O produto não foi encontrado na conferência após salvar.');
  p=fromRow({...row,...check});
  products=products.filter(x=>x.id!==p.id);products.unshift(p);
- const keepUrls=new Set((p.images||[]).flatMap(x=>typeof x==='string'?[x]:[x.webp,x.avif]).filter(Boolean));
- const obsoletePaths=oldImageUrls.filter(url=>!keepUrls.has(url)).map(storagePathFromUrl).filter(Boolean);
- if(obsoletePaths.length){const removed=await db.storage.from(window.AMORA_SUPABASE_CONFIG.bucket).remove(obsoletePaths);if(removed.error){msg('Produto salvo, mas o Supabase bloqueou a exclusão de '+obsoletePaths.length+' foto(s): '+removed.error.message,false);console.error('Falha ao excluir fotos antigas:',removed.error);}else{msg('Produto salvo. '+obsoletePaths.length+' foto(s) antiga(s) removida(s) do Storage.');}}
+ const keepUrls=new Set((p.images||[]).flatMap(x=>typeof x==='string'?[x]:[x&&x.webp,x&&x.avif]).filter(Boolean));
+ const obsoletePaths=[...new Set(oldImageUrls.filter(url=>!keepUrls.has(url)).map(storagePathFromUrl).filter(Boolean))];
+ if(obsoletePaths.length){
+  const {data:others,error:refsError}=await db.from('amora_products').select('id,images').neq('id',p.id);
+  if(refsError){
+   msg('Produto salvo, mas não foi possível verificar se as fotos antigas são compartilhadas. Nenhum arquivo foi apagado por segurança.',false);
+   console.error('Falha ao verificar referências das imagens:',refsError);
+  }else{
+   const referenced=new Set((others||[]).flatMap(r=>(Array.isArray(r.images)?r.images:[]).flatMap(x=>typeof x==='string'?[x]:[x&&x.webp,x&&x.avif]).filter(Boolean).map(storagePathFromUrl).filter(Boolean)));
+   const safePaths=obsoletePaths.filter(path=>!referenced.has(path));
+   if(safePaths.length){
+    const {data:removed,error:removeError}=await db.storage.from(window.AMORA_SUPABASE_CONFIG.bucket).remove(safePaths);
+    if(removeError){
+     msg('Produto salvo, mas o Supabase não permitiu excluir '+safePaths.length+' foto(s) antiga(s): '+removeError.message,false);
+     console.error('Falha ao excluir fotos antigas do Storage:',removeError);
+    }else{
+     msg('Produto salvo. '+safePaths.length+' foto(s) antiga(s) removida(s) do Storage.');
+    }
+   }else msg('Produto salvo. As fotos antigas foram preservadas porque estão vinculadas a outros produtos.');
+  }
+ }
  pendingFiles=[];delete pendingFilesByProduct[p.id];delete pendingByProduct[p.id];
  originalImagesForEdit=JSON.parse(JSON.stringify(p.images||[]));renderList();updateStats();if(typeof renderSaleProducts==='function')renderSaleProducts();renderPreviews(p.images);
- msg('Produto salvo e confirmado no Supabase. Ele continuará cadastrado após recarregar o painel.');
- return p;
+ msg('Produto salvo e conferido no Supabase.');return p;
 }
 async function migrateLegacyCatalog(){
  if(!confirm('Importar apenas os produtos que ainda não existem no Supabase? Os produtos já cadastrados serão preservados, sem sobrescrever seus preços, fotos ou estoque.'))return;
