@@ -80,6 +80,46 @@ async function saveProduct(p){
  msg('Produto salvo e confirmado no Supabase. Ele continuará cadastrado após recarregar o painel.');
  return p;
 }
+async function keepOnlyPrimaryPhotos(){
+ if(!confirm('Aplicar em TODOS os produtos? Será mantida somente a primeira foto de cada cadastro. As fotos adicionais serão removidas do Storage apenas quando nenhum outro produto as utilizar. Produtos, preços, estoque e pedidos não serão alterados.'))return;
+ const btn=$('#keepPrimaryPhotos');btn.disabled=true;
+ try{
+  msg('Lendo fotos dos produtos...');
+  const {data:rows,error}=await db.from('amora_products').select('id,images');
+  if(error)throw error;
+  const obsolete=[];
+  let changed=0;
+  for(const row of (rows||[])){
+   const imgs=Array.isArray(row.images)?row.images:[];
+   if(imgs.length<=1)continue;
+   const kept=imgs.slice(0,1);
+   for(const item of imgs.slice(1)){
+    const url=typeof item==='string'?item:(item&&(item.webp||item.avif))||'';
+    if(url)obsolete.push(url);
+   }
+   const {error:updateError}=await db.from('amora_products').update({images:kept}).eq('id',row.id);
+   if(updateError)throw new Error('Falha ao atualizar '+row.id+': '+updateError.message);
+   changed++;
+   msg('Mantendo a foto principal: '+changed+' produtos ajustados...');
+  }
+  if(obsolete.length){
+   msg('Verificando se as fotos adicionais são compartilhadas...');
+   const {data:latest,error:readError}=await db.from('amora_products').select('id,images');
+   if(readError)throw new Error('As referências foram ajustadas, mas não foi possível conferir o uso dos arquivos. Nenhum arquivo foi apagado. '+readError.message);
+   const referenced=new Set((latest||[]).flatMap(row=>(Array.isArray(row.images)?row.images:[]).flatMap(x=>typeof x==='string'?[x]:[x&&x.webp,x&&x.avif]).filter(Boolean).map(storagePathFromUrl).filter(Boolean)));
+   const paths=[...new Set(obsolete.map(storagePathFromUrl).filter(Boolean))].filter(path=>!referenced.has(path));
+   if(paths.length){
+    const {error:removeError}=await db.storage.from(window.AMORA_SUPABASE_CONFIG.bucket).remove(paths);
+    if(removeError)throw new Error('As fotos extras foram removidas dos cadastros, mas houve falha ao apagar alguns arquivos do Storage: '+removeError.message);
+   }
+   msg('Concluído: '+changed+' produtos ajustados; '+Math.max(0,paths.length)+' arquivos extras removidos do Storage.');
+  }else msg('Concluído: '+changed+' produtos ajustados. Nenhum arquivo extra precisava ser removido.');
+  await loadData();
+  alert('Concluído! Cada produto agora mantém somente a primeira foto principal. Os produtos e demais dados foram preservados.');
+ }catch(e){
+  msg('A operação foi interrompida: '+(e.message||'erro desconhecido')+'. Os arquivos não confirmados como seguros foram preservados.',false);
+ }finally{btn.disabled=false;}
+}
 async function migrateLegacyCatalog(){
  if(!confirm('Importar apenas os produtos que ainda não existem no Supabase? Os produtos já cadastrados serão preservados, sem sobrescrever seus preços, fotos ou estoque.'))return;
  const btn=$('#migrateLegacy');btn.disabled=true;msg('Lendo catálogo atual...');
@@ -116,7 +156,7 @@ $('#connect').onclick=async()=>{const email=$('#email').value.trim(),password=$(
 function slugify(value){return String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').replace(/-+/g,'-');}
 function uniqueSlug(value){const base=slugify(value);if(!base)return '';let candidate=base,n=2;while(products.some(p=>p.id===candidate&&p.id!==currentId)){candidate=base+'-'+n++;}return candidate;}
 $('#fName').addEventListener('input',()=>{if(!slugManuallyEdited)$('#fId').value=uniqueSlug($('#fName').value);});$('#fId').addEventListener('input',()=>{slugManuallyEdited=true;});
-$('#newProduct').onclick=newProduct;$('#migrateLegacy').onclick=migrateLegacyCatalog;$('#reload').onclick=()=>loadData().then(()=>msg('Produtos atualizados.')).catch(e=>msg(e.message,false));$('#changeToken').textContent='↪ Sair';$('#changeToken').onclick=async()=>{await db.auth.signOut();$('#app').classList.add('hidden');$('#authCard').classList.remove('hidden');$('#password').value='';msg('Sessão encerrada.');};$('#filter').oninput=renderList;$('#publish').onclick=publish;$('#cancel').onclick=()=>{if(currentId)edit(currentId);else $('#form').classList.add('hidden');};
+$('#newProduct').onclick=newProduct;$('#migrateLegacy').onclick=migrateLegacyCatalog;$('#keepPrimaryPhotos').onclick=keepOnlyPrimaryPhotos;$('#reload').onclick=()=>loadData().then(()=>msg('Produtos atualizados.')).catch(e=>msg(e.message,false));$('#changeToken').textContent='↪ Sair';$('#changeToken').onclick=async()=>{await db.auth.signOut();$('#app').classList.add('hidden');$('#authCard').classList.remove('hidden');$('#password').value='';msg('Sessão encerrada.');};$('#filter').oninput=renderList;$('#publish').onclick=publish;$('#cancel').onclick=()=>{if(currentId)edit(currentId);else $('#form').classList.add('hidden');};
 $('#delete').onclick=async()=>{if(!currentId)return;if(!confirm('Excluir este produto do Supabase?'))return;try{const {error}=await db.from('amora_products').delete().eq('id',currentId);if(error)throw error;products=products.filter(x=>x.id!==currentId);currentId=null;$('#form').classList.add('hidden');$('#emptyEditor').classList.remove('hidden');renderList();updateStats();msg('Produto excluído.');}catch(e){msg(e.message||'Erro ao excluir.',false);}};
 $('#form').onsubmit=async e=>{e.preventDefault();const p=readForm();if(!p.id||!p.name||!p.team){alert('Preencha ID, nome e time.');return;}if(products.some(x=>x.id===p.id&&x.id!==currentId)){alert('Esse ID já existe.');return;}const submit=$('#form button[type="submit"]');submit.disabled=true;try{await saveProduct(p);currentId=p.id;$('#editMode').textContent='EDITAR PRODUTO';$('#formTitle').textContent=p.name;$('#delete').style.visibility='visible';}catch(err){msg(err.message||'Não foi possível salvar.',false);}finally{submit.disabled=false;}};
 (async()=>{try{const cfg=window.AMORA_SUPABASE_CONFIG;if(!cfg||!cfg.url||!cfg.publishableKey)throw new Error('Configuração do Supabase não encontrada.');db=window.supabase.createClient(cfg.url,cfg.publishableKey);const {data}=await db.auth.getSession();if(data.session){const {data:admin}=await db.from('amora_admin_users').select('user_id').eq('user_id',data.session.user.id).maybeSingle();if(admin){$('#authCard').classList.add('hidden');$('#app').classList.remove('hidden');await loadData();}}db.auth.onAuthStateChange(async(_event,session)=>{if(!session){$('#app').classList.add('hidden');$('#authCard').classList.remove('hidden');}});}catch(e){msg(e.message||'Não foi possível iniciar o painel.',false);}})();
