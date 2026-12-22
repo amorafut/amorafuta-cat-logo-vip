@@ -30,31 +30,27 @@ function captureDraft(){if(!currentId)return;try{pendingByProduct[currentId]={pr
 function readForm(){const p={id:$('#fId').value.trim().toLowerCase().replace(/[^a-z0-9-]+/g,'-'),name:$('#fName').value.trim(),team:$('#fTeam').value.trim(),category:$('#fCategory').value,version:$('#fVersion').value,price:Number($('#fPrice').value||0),wholesalePrice:calcWholesale($('#fVersion').value,$('#fPrice').value,$('#fWholesalePrice').value),badge:$('#fBadge').value||'',published:$('#fPublished').checked,soldOut:$('#fSold').checked,stock:{P:Number($('#sP').value||0),M:Number($('#sM').value||0),G:Number($('#sG').value||0),GG:Number($('#sGG').value||0),'3G':Number($('#s3G').value||0)},description:$('#fDescription').value.trim()};const old=Number($('#fOldPrice').value||0);if(old)p.oldPrice=old;const existing=products.find(x=>x.id===currentId);p.images=(existing&&existing.images)||[];return p;}
 function edit(id){const p=products.find(x=>x.id===id);if(p)setForm(p);}
 function newProduct(){if(currentId)captureDraft();pendingFiles=[];setForm(blank());}
-function renderPreviews(existing=[]){const list=[...existing.map((x,i)=>({url:imageUrl(x),name:'Imagem '+(i+1),kind:'existing',index:i})),...pendingFiles.map((x,i)=>({url:x.url,name:x.file.name,kind:'pending',index:i}))];$('#previews').innerHTML=list.map(x=>'<div class="preview"><img src="'+esc(x.url)+'" alt=""><span>'+esc(x.name)+'</span><button type="button" class="remove-photo" data-kind="'+x.kind+'" data-index="'+x.index+'">×</button></div>').join('');document.querySelectorAll('.remove-photo').forEach(b=>b.onclick=()=>{const kind=b.dataset.kind,i=Number(b.dataset.index);if(kind==='pending'){const item=pendingFiles[i];if(item&&item.url)URL.revokeObjectURL(item.url);pendingFiles.splice(i,1);}else{const p=products.find(x=>x.id===currentId);if(p&&p.images)p.images.splice(i,1);}const p=products.find(x=>x.id===currentId);renderPreviews(p?p.images||[]:[]);});}
-$('#photos').addEventListener('change',e=>{pendingFiles=[...pendingFiles,...[...e.target.files].map(file=>({file,url:URL.createObjectURL(file)}))];renderPreviews((products.find(x=>x.id===currentId)||{}).images||[]);e.target.value='';});
+function renderPreviews(existing=[]){const list=[...existing.slice(0,1).map((x,i)=>({url:imageUrl(x),name:'Foto principal',kind:'existing',index:i})),...pendingFiles.slice(0,1).map((x,i)=>({url:x.url,name:x.file.name,kind:'pending',index:i}))];$('#previews').innerHTML=list.map(x=>'<div class="preview"><img src="'+esc(x.url)+'" alt=""><span>'+esc(x.name)+'</span><button type="button" class="remove-photo" data-kind="'+x.kind+'" data-index="'+x.index+'">×</button></div>').join('');document.querySelectorAll('.remove-photo').forEach(b=>b.onclick=()=>{const kind=b.dataset.kind,i=Number(b.dataset.index);if(kind==='pending'){const item=pendingFiles[i];if(item&&item.url)URL.revokeObjectURL(item.url);pendingFiles.splice(i,1);}else{const p=products.find(x=>x.id===currentId);if(p&&p.images)p.images=[];}const p=products.find(x=>x.id===currentId);renderPreviews(p?p.images||[]:[]);});}
+$('#photos').addEventListener('change',e=>{for(const item of pendingFiles)if(item.url)URL.revokeObjectURL(item.url);pendingFiles=[];const file=e.target.files&&e.target.files[0];if(file)pendingFiles=[{file,url:URL.createObjectURL(file)}];renderPreviews((products.find(x=>x.id===currentId)||{}).images||[]);e.target.value='';});
 function canvasBlob(canvas,type,quality){return new Promise((resolve,reject)=>canvas.toBlob(blob=>{if(!blob||blob.type!==type)return reject(new Error('Este navegador não conseguiu gerar '+type+'. Atualize o Chrome e tente novamente.'));resolve(blob);},type,quality));}
-async function convertImagePair(file){
+async function convertImageWebp(file){
  const bitmap=await createImageBitmap(file);
  try{
   const scale=Math.min(1,1800/bitmap.width,2400/bitmap.height),canvas=document.createElement('canvas');
   canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));
   const ctx=canvas.getContext('2d',{alpha:false});ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);
-  const [avif,webp]=await Promise.all([canvasBlob(canvas,'image/avif',0.72),canvasBlob(canvas,'image/webp',0.82)]);
-  return {avif,webp};
+  return await canvasBlob(canvas,'image/webp',0.84);
  }finally{bitmap.close?.();}
 }
 function storagePathFromUrl(url){try{const u=new URL(url),marker='/storage/v1/object/public/'+window.AMORA_SUPABASE_CONFIG.bucket+'/';const i=u.pathname.indexOf(marker);return i>=0?decodeURIComponent(u.pathname.slice(i+marker.length)):null;}catch(e){return null;}}
 async function uploadPending(p){
- msg('CONVERSÃO AVIF/WEBP ATIVA — preparando fotos...');
- const imgs=[...(p.images||[])],bucket=db.storage.from(window.AMORA_SUPABASE_CONFIG.bucket);
- for(const item of pendingFiles){
-  const pair=await convertImagePair(item.file),base=p.id+'/'+Date.now()+'-'+Math.random().toString(36).slice(2,9),avifPath=base+'.avif',webpPath=base+'.webp';
-  const avifUpload=await bucket.upload(avifPath,pair.avif,{upsert:false,contentType:'image/avif',cacheControl:'31536000'});if(avifUpload.error)throw avifUpload.error;
-  const webpUpload=await bucket.upload(webpPath,pair.webp,{upsert:false,contentType:'image/webp',cacheControl:'31536000'});
-  if(webpUpload.error){await bucket.remove([avifPath]);throw webpUpload.error;}
-  imgs.push({avif:bucket.getPublicUrl(avifPath).data.publicUrl,webp:bucket.getPublicUrl(webpPath).data.publicUrl});
- }
- return imgs;
+ msg('Preparando a foto principal em WebP...');
+ const bucket=db.storage.from(window.AMORA_SUPABASE_CONFIG.bucket);
+ if(!pendingFiles.length)return (p.images||[]).slice(0,1);
+ const item=pendingFiles[0],blob=await convertImageWebp(item.file),path=p.id+'/'+Date.now()+'-'+Math.random().toString(36).slice(2,9)+'.webp';
+ const uploaded=await bucket.upload(path,blob,{upsert:false,contentType:'image/webp',cacheControl:'31536000'});
+ if(uploaded.error)throw uploaded.error;
+ return [bucket.getPublicUrl(path).data.publicUrl];
 }
 async function saveProduct(p){
  const oldImageUrls=originalImagesForEdit.flatMap(x=>typeof x==='string'?[x]:[x.webp,x.avif]).filter(Boolean);
@@ -69,8 +65,16 @@ async function saveProduct(p){
  p=fromRow({...row,...check});
  products=products.filter(x=>x.id!==p.id);products.unshift(p);
  const keepUrls=new Set((p.images||[]).flatMap(x=>typeof x==='string'?[x]:[x.webp,x.avif]).filter(Boolean));
- const obsoletePaths=oldImageUrls.filter(url=>!keepUrls.has(url)).map(storagePathFromUrl).filter(Boolean);
- if(obsoletePaths.length){const removed=await db.storage.from(window.AMORA_SUPABASE_CONFIG.bucket).remove(obsoletePaths);if(removed.error){msg('Produto salvo, mas o Supabase bloqueou a exclusão de '+obsoletePaths.length+' foto(s): '+removed.error.message,false);console.error('Falha ao excluir fotos antigas:',removed.error);}else{msg('Produto salvo. '+obsoletePaths.length+' foto(s) antiga(s) removida(s) do Storage.');}}
+ const obsoletePaths=[...new Set(oldImageUrls.filter(url=>!keepUrls.has(url)).map(storagePathFromUrl).filter(Boolean))];
+ if(obsoletePaths.length){
+  const {data:allProducts,error:refsError}=await db.from('amora_products').select('id,images').neq('id',p.id);
+  if(refsError){msg('Produto salvo, mas não foi possível verificar se a foto antiga é compartilhada. O arquivo foi preservado por segurança.',false);console.error(refsError);}
+  else{
+   const referenced=new Set((allProducts||[]).flatMap(row=>(Array.isArray(row.images)?row.images:[]).flatMap(x=>typeof x==='string'?[x]:[x.webp,x.avif]).filter(Boolean).map(storagePathFromUrl).filter(Boolean)));
+   const safeToDelete=obsoletePaths.filter(path=>!referenced.has(path));
+   if(safeToDelete.length){const removed=await db.storage.from(window.AMORA_SUPABASE_CONFIG.bucket).remove(safeToDelete);if(removed.error){msg('Produto salvo, mas o Storage não permitiu excluir '+safeToDelete.length+' foto(s): '+removed.error.message,false);console.error('Falha ao excluir fotos antigas:',removed.error);}else{msg('Produto salvo. '+safeToDelete.length+' foto(s) antiga(s) removida(s) do Storage.');}}
+  }
+ }
  pendingFiles=[];delete pendingFilesByProduct[p.id];delete pendingByProduct[p.id];
  originalImagesForEdit=JSON.parse(JSON.stringify(p.images||[]));renderList();updateStats();if(typeof renderSaleProducts==='function')renderSaleProducts();renderPreviews(p.images);
  msg('Produto salvo e confirmado no Supabase. Ele continuará cadastrado após recarregar o painel.');
