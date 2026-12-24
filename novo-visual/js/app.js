@@ -15,13 +15,26 @@ const img=(p,cls)=>p.image_url?`<img class="${cls||''}" src="${esc(p.image_url)}
 function wLine(p){return p.wholesale_price!=null&&Number(p.wholesale_price)>0
  ?`<div class="wprice">Atacado a partir de 6 peças: ${K.money(p.wholesale_price)} por peça</div>`
  :`<div class="wprice">Atacado a partir de 6 peças — consulte no WhatsApp</div>`;}
-function card(p){return `<article class="card">${img(p)}<div class="bd">
+function card(p){const sizes=K.SIZES.map(sz=>{const st=(p.stock||{})[sz]||0;
+  return `<button data-csize="${esc(p.id)}|${sz}" aria-pressed="false" ${st<=0?'disabled':''}>${sz}</button>`}).join('');
+ return `<article class="card"><button class="cardimg" data-open="${esc(p.id)}" aria-label="Abrir ${esc(p.title)}">${img(p)}</button><div class="bd">
  <div class="mut">${esc(p.club)} · ${esc(p.type)}${p.season?' · '+esc(p.season):''}</div>
- <h3>${esc(p.title)}</h3><div class="price">${K.money(p.retail_price)}</div>${wLine(p)}
- <p><button class="btn" data-open="${esc(p.id)}">Ver camisa</button></p>
+ <h3><button class="cardtitle" data-open="${esc(p.id)}">${esc(p.title)}</button></h3><div class="price">${K.money(p.retail_price)}</div>${wLine(p)}
+ <div class="sizes small" role="group" aria-label="Tamanhos de ${esc(p.title)}">${sizes}</div>
+ <p><button class="btn" data-cadd="${esc(p.id)}">Adicionar à sacola</button></p>
+ <p><button class="btn ghost" data-open="${esc(p.id)}">Ver camisa</button></p>
  <button class="btn ghost" data-fav="${esc(p.id)}" aria-pressed="${favs.includes(p.id)}">${favs.includes(p.id)?'♥ Favoritada':'♡ Favoritar'}</button>
  </div></article>`;}
+const cardSize={};
 function bindCards(root){root.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>openDetail(b.dataset.open));
+ root.querySelectorAll('[data-csize]').forEach(b=>b.onclick=()=>{const [id,sz]=b.dataset.csize.split('|');cardSize[id]=sz;
+  b.parentElement.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b?'true':'false'));});
+ root.querySelectorAll('[data-cadd]').forEach(b=>b.onclick=()=>{const p=products.find(x=>x.id===b.dataset.cadd);if(!p)return;
+  const size=cardSize[p.id];if(!size){toast('Escolha um tamanho na camisa para adicionar.');return;}
+  const ex=cart.find(i=>i.product_id===p.id&&i.size===size);
+  if(ex)ex.qty++;else cart.push({product_id:p.id,sku:p.sku,title:p.title,club:p.club,type:p.type,size,qty:1,
+   retail_price:Number(p.retail_price),wholesale_price:p.wholesale_price,image_url:p.image_url||''});
+  saveCart();toast('Camisa na sacola ✓');});
  root.querySelectorAll('[data-fav]').forEach(b=>b.onclick=()=>{const id=b.dataset.fav;
   favs=favs.includes(id)?favs.filter(x=>x!==id):[...favs,id];
   localStorage.setItem('af_favs',JSON.stringify(favs));render();});}
