@@ -31,7 +31,6 @@ function renderHome(){const pub=products.filter(p=>p.published!==false);
  $('#app').innerHTML=`
  <section class="hero"><h1>Não é só camisa.<br>É o seu manto.</h1>
  <p>Torcedor, Jogador e Retrô — escolha seu time e feche pelo site ou no WhatsApp.</p></section>
- <div class="prices"><span>Torcedor ${K.money(95)}</span><span>Jogador ${K.money(115)}</span><span>Retrô ${K.money(140)}</span></div>
  <section class="wholesale-banner"><strong>Atacado a partir de 6 peças</strong> — pode misturar modelos, times, tamanhos e versões. O valor varia por modelo e aparece em cada camisa quando já definido pela loja; sem valor definido, consulte no WhatsApp. <a href="${waLink('Olá! Quero saber os valores de atacado a partir de 6 peças.')}" target="_blank" rel="noopener">Consultar valores</a></section>
  <h2>Categorias por clube</h2><div class="row">${clubs.map(c=>`<button class="iconbtn" data-club="${esc(c)}">${esc(c)}</button>`).join('')}</div>
  ${shelf('Destaques',pub.filter(p=>p.featured))}
