@@ -18,13 +18,20 @@ function wLine(p){return p.wholesale_price!=null&&Number(p.wholesale_price)>0
 const isOut=p=>p.sold_out===true||K.SIZES.every(sz=>((p.stock||{})[sz]||0)<=0);
 function card(p){const sizes=K.SIZES.map(sz=>{const st=(p.stock||{})[sz]||0;
   return `<button data-csize="${esc(p.id)}|${sz}" aria-pressed="false" ${st<=0?'disabled':''}>${sz}</button>`}).join('');
- return `<article class="card${isOut(p)?' esgotada':''}"><button class="cardimg" data-open="${esc(p.id)}" aria-label="Abrir ${esc(p.title)}">${img(p)}</button><div class="bd">
- <div class="mut">${esc(p.club)} · ${esc(p.type)}${p.season?' · '+esc(p.season):''}</div>
- <h3><button class="cardtitle" data-open="${esc(p.id)}">${esc(p.title)}</button></h3><div class="price">${K.money(p.retail_price)}</div>${wLine(p)}${isOut(p)?'<div class="outbadge">Esgotada</div>':''}
+ const fav=favs.includes(p.id);
+ return `<article class="card${isOut(p)?' esgotada':''}">
+ <div class="cardmedia"><span class="typebadge">${esc(p.type||'')}</span>
+ <button class="favheart" data-fav="${esc(p.id)}" aria-pressed="${fav}" aria-label="${fav?'Desfavoritar':'Favoritar'} ${esc(p.title)}">${fav?'♥':'♡'}</button>
+ <button class="cardimg" data-open="${esc(p.id)}" aria-label="Abrir ${esc(p.title)}">${img(p)}</button></div>
+ <div class="bd">
+ <div class="mut up">${esc(p.club)}${p.category?' · '+esc(p.category):''}</div>
+ <h3><button class="cardtitle" data-open="${esc(p.id)}">${esc(p.title)}</button></h3>
+ <div class="sizelabel">Tamanho</div>
  <div class="sizes small" role="group" aria-label="Tamanhos de ${esc(p.title)}">${sizes}</div>
- <p><button class="btn" data-cadd="${esc(p.id)}">Adicionar à sacola</button></p>
- <p><button class="btn ghost" data-open="${esc(p.id)}">Ver camisa</button></p>
- <button class="btn ghost" data-fav="${esc(p.id)}" aria-pressed="${favs.includes(p.id)}">${favs.includes(p.id)?'♥ Favoritada':'♡ Favoritar'}</button>
+ <p class="choose">Escolha um tamanho para adicionar.</p>
+ <div class="pricerow"><span>VAREJO</span><strong>${K.money(p.retail_price)}</strong></div>${wLine(p)}${isOut(p)?'<div class="outbadge">Esgotada</div>':''}
+ <div class="cardactions"><button class="btn add" data-cadd="${esc(p.id)}">+ Adicionar</button>
+ <button class="btn ghost" data-open="${esc(p.id)}">Detalhes</button></div>
  </div></article>`;}
 const cardSize={};
 function bindCards(root){root.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>openDetail(b.dataset.open));
@@ -39,30 +46,58 @@ function bindCards(root){root.querySelectorAll('[data-open]').forEach(b=>b.oncli
  root.querySelectorAll('[data-fav]').forEach(b=>b.onclick=()=>{const id=b.dataset.fav;
   favs=favs.includes(id)?favs.filter(x=>x!==id):[...favs,id];
   localStorage.setItem('af_favs',JSON.stringify(favs));render();});}
-function shelf(title,list){list=[...list].sort((a,b)=>isOut(a)-isOut(b));return list.length?`<h2>${esc(title)}</h2><div class="row">${list.slice(0,8).map(card).join('')}</div>`:'';}
+function shelf(title,list,action){list=[...list].sort((a,b)=>isOut(a)-isOut(b));
+ return list.length?`<section class="shelf"><div class="shelfhead"><h2>${esc(title)}</h2>${action?`<button class="seeall" data-shelf="${esc(action)}">Ver todas</button>`:''}</div>
+ <div class="row">${list.slice(0,8).map(card).join('')}</div><p class="drag">Arraste para o lado para ver mais →</p></section>`:'';}
+function heroTile(p,big){return `<button class="herotile${big?' big':''}" data-open="${esc(p.id)}" aria-label="Abrir ${esc(p.title)}">
+ ${img(p)}<span class="heroinfo"><strong>${esc(p.title)}</strong><em>${K.money(p.retail_price)} no varejo</em></span></button>`;}
 function renderHome(){const pub=products.filter(p=>p.published!==false&&!isOut(p));
- const clubs=[...new Set(pub.map(p=>p.club))].slice(0,10);
+ const hero=[...pub.filter(p=>p.featured&&p.image_url),...pub.filter(p=>p.image_url)]
+  .filter((p,i,a)=>a.findIndex(x=>x.id===p.id)===i).slice(0,3);
+ const cats=[...new Set(pub.map(p=>p.category).filter(Boolean))];
+ const blocks=cats.length?cats.map(c=>({label:c,count:pub.filter(p=>p.category===c).length,kind:'category',value:c}))
+  :['Torcedor','Jogador','Retrô'].map(t=>({label:t,count:pub.filter(p=>p.type===t).length,kind:'type',value:t})).filter(b=>b.count);
  $('#app').innerHTML=`
- <section class="hero"><h1>Não é só camisa.<br>É o seu manto.</h1>
- <p>Torcedor, Jogador e Retrô — escolha seu time e feche pelo site ou no WhatsApp.</p></section>
- <section class="wholesale-banner"><strong>Atacado a partir de 6 peças</strong> — pode misturar modelos, times, tamanhos e versões. O valor varia por modelo e aparece em cada camisa quando já definido pela loja; sem valor definido, consulte no WhatsApp. <a href="${waLink('Olá! Quero saber os valores de atacado a partir de 6 peças.')}" target="_blank" rel="noopener">Consultar valores</a></section>
- <h2>Categorias por clube</h2><div class="row">${clubs.map(c=>`<button class="iconbtn" data-club="${esc(c)}">${esc(c)}</button>`).join('')}</div>
- ${shelf('Destaques',pub.filter(p=>p.featured&&!isOut(p)))}
- ${shelf('Torcedor',pub.filter(p=>p.type==='Torcedor'))}
- ${shelf('Jogador',pub.filter(p=>p.type==='Jogador'))}
- ${shelf('Retrô',pub.filter(p=>p.type==='Retrô'))}
- ${recent.length?shelf('Vistas recentemente',recent.map(id=>pub.find(p=>p.id===id)).filter(Boolean)):''}
- <p class="notice">Página inicial leve: o catálogo completo abre ao escolher uma categoria ou buscar.</p>`;
- bindCards($('#app'));$('#app').querySelectorAll('[data-club]').forEach(b=>b.onclick=()=>{view={name:'catalog',club:b.dataset.club};render();});}
+ <section class="hero"><span class="seal">AMORA FUT STREETWEAR</span>
+ <h1>NÃO É SÓ CAMISA.<br><span>É O SEU MANTO.</span></h1>
+ ${hero.length?`<div class="herogrid">${hero.map((p,i)=>heroTile(p,i===0)).join('')}</div>`:''}
+ <p>Escolha a camisa e o tamanho, monte a sacola e feche só com nome, telefone e e-mail. Sem cadastro e sem senha: você recebe um código para acompanhar o pedido.</p>
+ <div class="infoboxes">
+ <div><strong>Varejo por modelo</strong><span>preço em cada camisa</span></div>
+ <div><strong>Atacado 6+ peças</strong><span>pode misturar modelos</span></div>
+ <div><strong>Pix na tela</strong><span>com código do pedido</span></div></div>
+ <section class="wholesale-banner"><div class="six">6+<small>PEÇAS</small></div><div>
+ <strong>ATACADO A PARTIR DE 6 PEÇAS</strong>
+ <p>Pode misturar: modelos, times, tamanhos e versões contam juntos. Modelo com valor definido mostra o atacado embaixo do varejo; sem valor, consulte no WhatsApp.</p>
+ <a href="${waLink('Olá! Quero saber os valores de atacado a partir de 6 peças.')}" target="_blank" rel="noopener">Consultar valores →</a></div></section>
+ <div class="heroactions"><button class="btn pink" data-home="destaques">Ver destaques</button>
+ <button class="btn outline" data-home="catalogo">Abrir catálogo</button></div>
+ <div class="checkstrip"><span>✓ ${pub.length} modelos disponíveis</span><span>✓ Tamanhos conforme o estoque</span>
+ <span>✓ Atacado a partir de 6 peças</span><span>✓ Atendimento no WhatsApp</span></div>
+ </section>
+ ${shelf('Destaques',pub.filter(p=>p.featured),'destaques')}
+ <div class="catblocks">${blocks.map(b=>`<button data-block="${b.kind}|${esc(b.value)}"><span>${esc(b.label)}</span><em>${b.count} modelos no catálogo →</em></button>`).join('')}</div>
+ ${shelf('Torcedor',pub.filter(p=>p.type==='Torcedor'),'Torcedor')}
+ ${shelf('Jogador',pub.filter(p=>p.type==='Jogador'),'Jogador')}
+ ${shelf('Retrô',pub.filter(p=>p.type==='Retrô'),'Retrô')}
+ ${recent.length?shelf('Vistas recentemente',recent.map(id=>pub.find(p=>p.id===id)).filter(Boolean)):''}`;
+ bindCards($('#app'));
+ const go=a=>{if(a==='destaques')view={name:'catalog',featured:true};
+  else if(a==='catalogo')view={name:'catalog'};else view={name:'catalog',type:a};render();window.scrollTo(0,0);};
+ $('#app').querySelectorAll('[data-home]').forEach(b=>b.onclick=()=>go(b.dataset.home));
+ $('#app').querySelectorAll('[data-shelf]').forEach(b=>b.onclick=()=>go(b.dataset.shelf));
+ $('#app').querySelectorAll('[data-block]').forEach(b=>b.onclick=()=>{const[k,v]=b.dataset.block.split('|');
+  view=k==='category'?{name:'catalog',category:v}:{name:'catalog',type:v};render();window.scrollTo(0,0);});}
 function filtered(){let l=products.filter(p=>p.published!==false&&!isOut(p));const f=view;
  if(f.club)l=l.filter(p=>p.club===f.club);if(f.type)l=l.filter(p=>p.type===f.type);
+ if(f.category)l=l.filter(p=>p.category===f.category);if(f.featured)l=l.filter(p=>p.featured);
  if(f.q){const q=K.norm(f.q);l=l.filter(p=>K.norm([p.club,p.title,p.type,p.season,p.sku].join(' ')).includes(q));}
  if(f.size)l=l.filter(p=>(p.stock||{})[f.size]>0);
  if(f.sort==='menor')l.sort((a,b)=>a.retail_price-b.retail_price);
  if(f.sort==='maior')l.sort((a,b)=>b.retail_price-a.retail_price);
  if(f.sort==='nome')l.sort((a,b)=>a.title.localeCompare(b.title));return l;}
 function renderCatalog(){const clubs=[...new Set(products.map(p=>p.club))];
- $('#app').innerHTML=`<h1>${esc(view.club||view.type||(view.q?'Busca: '+view.q:'Catálogo'))}</h1>
+ $('#app').innerHTML=`<h1>${esc(view.club||view.category||view.type||(view.featured?'Destaques':view.q?'Busca: '+view.q:'Catálogo'))}</h1>
  <div class="filters">
  <select id="fClub" aria-label="Clube"><option value="">Todos os clubes</option>${clubs.map(c=>`<option ${view.club===c?'selected':''}>${esc(c)}</option>`).join('')}</select>
  <select id="fType" aria-label="Tipo"><option value="">Todos os tipos</option>${['Torcedor','Jogador','Retrô','Kit treino','Kit infantil'].map(t=>`<option ${view.type===t?'selected':''}>${t}</option>`).join('')}</select>
@@ -230,13 +265,24 @@ async function load(){
    settings=JSON.parse(localStorage.getItem('af_demo_settings')||'null');}
   else{[products,settings]=await Promise.all([AmoraDB.publicProducts(),AmoraDB.publicSettings().catch(()=>null)]);}
  }catch(e){$('#app').innerHTML=`<p class="notice warn">Não foi possível carregar o catálogo agora. Tente de novo ou fale no <a href="${waLink('Olá! O site não carregou o catálogo.')}">WhatsApp</a>.</p>`;return;}
- const cats=['Início','Torcedor','Jogador','Retrô','Atacado 6+','Acompanhar pedido','Ajuda','Área da loja'];
- $('#catNav').innerHTML=cats.map(c=>`<button data-cat="${c}">${c}</button>`).join('');
- $('#catNav').querySelectorAll('[data-cat]').forEach(b=>b.onclick=()=>{const c=b.dataset.cat;
-  if(c==='Início')view={name:'home'};else if(c==='Acompanhar pedido')view={name:'track'};
-  else if(c==='Ajuda'||c==='Atacado 6+')view={name:'help'};
-  else if(c==='Área da loja'){location.href='admin/'+(C.demo?'?demo=1':'');return;}
-  else view={name:'catalog',type:c};render();window.scrollTo(0,0);});
+ const avail=products.filter(p=>p.published!==false&&!isOut(p));
+ const navCats=[...new Set(avail.map(p=>p.category).filter(Boolean))];
+ const cats=[['Início','home'],['Destaques','destaques'],
+  ...['Torcedor','Jogador','Retrô'].map(t=>[`${t} ${avail.filter(p=>p.type===t).length}`,'type|'+t]),
+  ...navCats.map(c=>[`${c} ${avail.filter(p=>p.category===c).length}`,'category|'+c]),
+  ['Atacado 6+','help'],['Acompanhar pedido','track'],['Ajuda','help'],['Área da loja','admin']];
+ const paintNav=()=>{$('#catNav').innerHTML=cats.map(([label,act])=>{
+   const active=(act==='home'&&view.name==='home')||(act==='destaques'&&view.featured)
+    ||(act.startsWith('type|')&&view.type===act.slice(5))
+    ||(act.startsWith('category|')&&view.category===act.slice(9));
+   return `<button data-cat="${esc(act)}" class="${active?'active':''}">${esc(label)}</button>`}).join('');
+  $('#catNav').querySelectorAll('[data-cat]').forEach(b=>b.onclick=()=>{const c=b.dataset.cat;
+   if(c==='home')view={name:'home'};else if(c==='track')view={name:'track'};
+   else if(c==='help')view={name:'help'};else if(c==='destaques')view={name:'catalog',featured:true};
+   else if(c==='admin'){location.href='admin/'+(C.demo?'?demo=1':'');return;}
+   else if(c.startsWith('category|'))view={name:'catalog',category:c.slice(9)};
+   else view={name:'catalog',type:c.slice(5)};render();window.scrollTo(0,0);});};
+ paintNav();const _render=render;render=function(){_render();paintNav();};
  saveCart();
  const h=location.hash.replace('#','');
  if(h==='acompanhar')view={name:'track'};else if(h==='ajuda')view={name:'help'};
