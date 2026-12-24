@@ -40,7 +40,7 @@ function bindCards(root){root.querySelectorAll('[data-open]').forEach(b=>b.oncli
   favs=favs.includes(id)?favs.filter(x=>x!==id):[...favs,id];
   localStorage.setItem('af_favs',JSON.stringify(favs));render();});}
 function shelf(title,list){list=[...list].sort((a,b)=>isOut(a)-isOut(b));return list.length?`<h2>${esc(title)}</h2><div class="row">${list.slice(0,8).map(card).join('')}</div>`:'';}
-function renderHome(){const pub=products.filter(p=>p.published!==false);
+function renderHome(){const pub=products.filter(p=>p.published!==false&&!isOut(p));
  const clubs=[...new Set(pub.map(p=>p.club))].slice(0,10);
  $('#app').innerHTML=`
  <section class="hero"><h1>Não é só camisa.<br>É o seu manto.</h1>
@@ -54,7 +54,7 @@ function renderHome(){const pub=products.filter(p=>p.published!==false);
  ${recent.length?shelf('Vistas recentemente',recent.map(id=>pub.find(p=>p.id===id)).filter(Boolean)):''}
  <p class="notice">Página inicial leve: o catálogo completo abre ao escolher uma categoria ou buscar.</p>`;
  bindCards($('#app'));$('#app').querySelectorAll('[data-club]').forEach(b=>b.onclick=()=>{view={name:'catalog',club:b.dataset.club};render();});}
-function filtered(){let l=products.filter(p=>p.published!==false);l.sort((a,b)=>isOut(a)-isOut(b));const f=view;
+function filtered(){let l=products.filter(p=>p.published!==false&&!isOut(p));const f=view;
  if(f.club)l=l.filter(p=>p.club===f.club);if(f.type)l=l.filter(p=>p.type===f.type);
  if(f.q){const q=K.norm(f.q);l=l.filter(p=>K.norm([p.club,p.title,p.type,p.season,p.sku].join(' ')).includes(q));}
  if(f.size)l=l.filter(p=>(p.stock||{})[f.size]>0);
