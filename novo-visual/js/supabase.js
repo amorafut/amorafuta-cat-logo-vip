@@ -1,0 +1,22 @@
+/* Cliente mínimo Supabase via REST/Auth (sem CDN: página leve, funciona offline p/ demo).
+   Leitura pública só da view public_products; pedido só via RPC create_order;
+   escrita admin exige JWT do dono + RLS. */
+(function(g){'use strict';const C=g.AMORA_CONFIG;
+ const H=extra=>Object.assign({apikey:C.supabasePublishableKey,'Content-Type':'application/json'},extra||{});
+ async function req(path,opts){const r=await fetch(C.supabaseUrl+path,opts);
+  const t=await r.text();let d=null;try{d=t?JSON.parse(t):null}catch(e){d=t}
+  if(!r.ok)throw new Error((d&&(d.message||d.msg||d.error_description))||('Erro '+r.status));return d;}
+ const authH=tok=>H({Authorization:'Bearer '+tok});
+ g.AmoraDB={
+  async publicProducts(){return req('/rest/v1/public_products?select=*&order=featured.desc,club.asc',{headers:H()});},
+  async publicSettings(){const r=await req('/rest/v1/public_store_settings?select=*',{headers:H()});return r&&r[0]||null;},
+  async createOrder(payload){return req('/rest/v1/rpc/create_order',{method:'POST',headers:H(),body:JSON.stringify({payload})});},
+  async trackOrder(code,contact){return req('/rest/v1/rpc/track_order',{method:'POST',headers:H(),body:JSON.stringify({p_code:code,p_contact:contact})});},
+  async signIn(email,password){return req('/auth/v1/token?grant_type=password',{method:'POST',headers:H(),body:JSON.stringify({email,password})});},
+  async signOut(tok){return req('/auth/v1/logout',{method:'POST',headers:authH(tok)});},
+  async adminList(tok,table,q){return req('/rest/v1/'+table+'?select=*'+(q||''),{headers:authH(tok)});},
+  async adminUpsert(tok,table,row){return req('/rest/v1/'+table,{method:'POST',headers:Object.assign(authH(tok),{Prefer:'resolution=merge-duplicates,return=representation'}),body:JSON.stringify(row)});},
+  async adminPatch(tok,table,filter,row){return req('/rest/v1/'+table+'?'+filter,{method:'PATCH',headers:Object.assign(authH(tok),{Prefer:'return=representation'}),body:JSON.stringify(row)});},
+  async adminDelete(tok,table,filter){return req('/rest/v1/'+table+'?'+filter,{method:'DELETE',headers:authH(tok)});},
+  async rpc(tok,name,args){return req('/rest/v1/rpc/'+name,{method:'POST',headers:authH(tok),body:JSON.stringify(args||{})});}
+ };})(window);

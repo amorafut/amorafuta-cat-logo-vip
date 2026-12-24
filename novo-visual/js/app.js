@@ -1,0 +1,238 @@
+/* Amora Fut Novo Visual — loja. Produção: Supabase (view pública + RPC).
+   ?demo=1: demonstração local identificada, sem pedido real. */
+'use strict';const C=window.AMORA_CONFIG,K=window.AmoraCore,$=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let products=[],settings=null,cart=JSON.parse(localStorage.getItem('af_cart')||'[]'),
+ favs=JSON.parse(localStorage.getItem('af_favs')||'[]'),recent=JSON.parse(localStorage.getItem('af_recent')||'[]'),
+ view={name:'home'},lastOrder=null,toastTimer=null;
+const waLink=msg=>'https://wa.me/'+C.whatsapp+'?text='+encodeURIComponent(msg);
+function toast(m){const t=$('#toast');t.textContent=m;t.style.display='block';
+ clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.style.display='none',2600);}
+function saveCart(){localStorage.setItem('af_cart',JSON.stringify(cart));
+ $('#cartCount').textContent=cart.reduce((a,i)=>a+i.qty,0);}
+const img=(p,cls)=>p.image_url?`<img class="${cls||''}" src="${esc(p.image_url)}" alt="Camisa ${esc(p.title)}" loading="lazy" onerror="this.outerHTML='<div class=\\'ph ${cls||''}\\' aria-hidden=true>👕</div>'">`
+ :`<div class="ph ${cls||''}" aria-hidden="true">👕</div>`;
+function wLine(p){return p.wholesale_price!=null&&Number(p.wholesale_price)>0
+ ?`<div class="wprice">Atacado a partir de 6 peças: ${K.money(p.wholesale_price)} por peça</div>`
+ :`<div class="wprice">Atacado a partir de 6 peças — consulte no WhatsApp</div>`;}
+function card(p){return `<article class="card">${img(p)}<div class="bd">
+ <div class="mut">${esc(p.club)} · ${esc(p.type)}${p.season?' · '+esc(p.season):''}</div>
+ <h3>${esc(p.title)}</h3><div class="price">${K.money(p.retail_price)}</div>${wLine(p)}
+ <p><button class="btn" data-open="${esc(p.id)}">Ver camisa</button></p>
+ <button class="btn ghost" data-fav="${esc(p.id)}" aria-pressed="${favs.includes(p.id)}">${favs.includes(p.id)?'♥ Favoritada':'♡ Favoritar'}</button>
+ </div></article>`;}
+function bindCards(root){root.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>openDetail(b.dataset.open));
+ root.querySelectorAll('[data-fav]').forEach(b=>b.onclick=()=>{const id=b.dataset.fav;
+  favs=favs.includes(id)?favs.filter(x=>x!==id):[...favs,id];
+  localStorage.setItem('af_favs',JSON.stringify(favs));render();});}
+function shelf(title,list){return list.length?`<h2>${esc(title)}</h2><div class="row">${list.slice(0,8).map(card).join('')}</div>`:'';}
+function renderHome(){const pub=products.filter(p=>p.published!==false);
+ const clubs=[...new Set(pub.map(p=>p.club))].slice(0,10);
+ $('#app').innerHTML=`
+ <section class="hero"><h1>Não é só camisa.<br>É o seu manto.</h1>
+ <p>Torcedor, Jogador e Retrô — escolha seu time e feche pelo site ou no WhatsApp.</p></section>
+ <div class="prices"><span>Torcedor ${K.money(95)}</span><span>Jogador ${K.money(115)}</span><span>Retrô ${K.money(140)}</span></div>
+ <section class="wholesale-banner"><strong>Atacado a partir de 6 peças</strong> — pode misturar modelos, times, tamanhos e versões. O valor varia por modelo e aparece em cada camisa quando já definido pela loja; sem valor definido, consulte no WhatsApp. <a href="${waLink('Olá! Quero saber os valores de atacado a partir de 6 peças.')}" target="_blank" rel="noopener">Consultar valores</a></section>
+ <h2>Categorias por clube</h2><div class="row">${clubs.map(c=>`<button class="iconbtn" data-club="${esc(c)}">${esc(c)}</button>`).join('')}</div>
+ ${shelf('Destaques',pub.filter(p=>p.featured))}
+ ${shelf('Torcedor',pub.filter(p=>p.type==='Torcedor'))}
+ ${shelf('Jogador',pub.filter(p=>p.type==='Jogador'))}
+ ${shelf('Retrô',pub.filter(p=>p.type==='Retrô'))}
+ ${recent.length?shelf('Vistas recentemente',recent.map(id=>pub.find(p=>p.id===id)).filter(Boolean)):''}
+ <p class="notice">Página inicial leve: o catálogo completo abre ao escolher uma categoria ou buscar.</p>`;
+ bindCards($('#app'));$('#app').querySelectorAll('[data-club]').forEach(b=>b.onclick=()=>{view={name:'catalog',club:b.dataset.club};render();});}
+function filtered(){let l=products.filter(p=>p.published!==false);const f=view;
+ if(f.club)l=l.filter(p=>p.club===f.club);if(f.type)l=l.filter(p=>p.type===f.type);
+ if(f.q){const q=K.norm(f.q);l=l.filter(p=>K.norm([p.club,p.title,p.type,p.season,p.sku].join(' ')).includes(q));}
+ if(f.size)l=l.filter(p=>(p.stock||{})[f.size]>0);
+ if(f.sort==='menor')l.sort((a,b)=>a.retail_price-b.retail_price);
+ if(f.sort==='maior')l.sort((a,b)=>b.retail_price-a.retail_price);
+ if(f.sort==='nome')l.sort((a,b)=>a.title.localeCompare(b.title));return l;}
+function renderCatalog(){const clubs=[...new Set(products.map(p=>p.club))];
+ $('#app').innerHTML=`<h1>${esc(view.club||view.type||(view.q?'Busca: '+view.q:'Catálogo'))}</h1>
+ <div class="filters">
+ <select id="fClub" aria-label="Clube"><option value="">Todos os clubes</option>${clubs.map(c=>`<option ${view.club===c?'selected':''}>${esc(c)}</option>`).join('')}</select>
+ <select id="fType" aria-label="Tipo"><option value="">Todos os tipos</option>${['Torcedor','Jogador','Retrô','Kit treino','Kit infantil'].map(t=>`<option ${view.type===t?'selected':''}>${t}</option>`).join('')}</select>
+ <select id="fSize" aria-label="Tamanho disponível"><option value="">Qualquer tamanho</option>${K.SIZES.map(s=>`<option ${view.size===s?'selected':''}>${s}</option>`).join('')}</select>
+ <select id="fSort" aria-label="Ordenar"><option value="">Destaques</option>
+ <option value="menor" ${view.sort==='menor'?'selected':''}>Menor preço</option>
+ <option value="maior" ${view.sort==='maior'?'selected':''}>Maior preço</option>
+ <option value="nome" ${view.sort==='nome'?'selected':''}>Nome</option></select></div>
+ <div class="grid">${filtered().map(card).join('')||'<p class="notice">Nenhuma camisa encontrada. Tente outra busca ou fale no WhatsApp.</p>'}</div>`;
+ bindCards($('#app'));
+ const upd=()=>{view={...view,club:$('#fClub').value||undefined,type:$('#fType').value||undefined,size:$('#fSize').value||undefined,sort:$('#fSort').value||undefined};render();};
+ ['fClub','fType','fSize','fSort'].forEach(id=>$('#'+id).onchange=upd);}
+function openDetail(id){const p=products.find(x=>x.id===id);if(!p)return;
+ recent=[id,...recent.filter(x=>x!==id)].slice(0,8);localStorage.setItem('af_recent',JSON.stringify(recent));
+ let size=null;const d=$('#detail');
+ d.innerHTML=`<button class="iconbtn" id="dClose" aria-label="Fechar">✕ Fechar</button>
+ <h2>${esc(p.title)}</h2><p class="mut">${esc(p.club)} · ${esc(p.type)}${p.season?' · '+esc(p.season):''}${p.supplier?' · '+esc(p.supplier):''} · ${esc(p.sku||'')}</p>
+ ${p.image_url?`<img class="zoom" id="dImg" src="${esc(p.image_url)}" alt="Camisa ${esc(p.title)} — toque para ampliar">`:'<div class="ph zoom">👕</div>'}
+ <div class="price">${K.money(p.retail_price)}</div>${wLine(p)}
+ ${p.description?`<p>${esc(p.description)}</p>`:''}
+ <h3>Escolha o tamanho (obrigatório)</h3><div class="sizes" role="group" aria-label="Tamanhos">
+ ${K.SIZES.map(s=>{const st=(p.stock||{})[s]||0;return `<button data-size="${s}" aria-pressed="false" ${st<=0?'disabled':''}>${s}${st<=0?' (esgotado)':''}</button>`}).join('')}</div>
+ <p class="mut">Guia de tamanhos: confira as medidas com a loja no WhatsApp antes de fechar, se tiver dúvida. Não publicamos medidas não conferidas.</p>
+ <p class="err" id="dErr"></p>
+ <button class="btn" id="dAdd">Adicionar à sacola</button>
+ <p><button class="btn ghost" id="dShare">Compartilhar camisa</button></p>`;
+ d.showModal();$('#dClose').onclick=()=>d.close();
+ const im=$('#dImg');if(im)im.onclick=()=>{im.style.maxHeight=im.style.maxHeight==='90vh'?'60vh':'90vh';};
+ d.querySelectorAll('[data-size]').forEach(b=>b.onclick=()=>{size=b.dataset.size;
+  d.querySelectorAll('[data-size]').forEach(x=>x.setAttribute('aria-pressed',x===b?'true':'false'));});
+ $('#dShare').onclick=async()=>{const data={title:p.title,text:`${p.title} — ${K.money(p.retail_price)} na Amora Fut`,url:location.href};
+  if(navigator.share)await navigator.share(data).catch(()=>{});
+  else{await navigator.clipboard.writeText(data.text+' '+data.url).catch(()=>{});toast('Link copiado.');}};
+ $('#dAdd').onclick=()=>{if(!size){$('#dErr').textContent='Escolha um tamanho para continuar.';return;}
+  const ex=cart.find(i=>i.product_id===p.id&&i.size===size);
+  if(ex)ex.qty++;else cart.push({product_id:p.id,sku:p.sku,title:p.title,club:p.club,type:p.type,size,qty:1,
+   retail_price:Number(p.retail_price),wholesale_price:p.wholesale_price,image_url:p.image_url||''});
+  saveCart();d.close();toast('Camisa na sacola ✓');};}
+function lineHtml(l,editable){return `<div class="line">${l.image_url?`<img src="${esc(l.image_url)}" alt="">`:'<div class="ph">👕</div>'}
+ <div style="flex:1"><strong>${esc(l.title)}</strong><div class="mut">${esc(l.type||'')} · Tamanho ${esc(l.size)} · ${l.qty} × ${K.money(l.unit_price)} (${esc(l.applied||'varejo')})</div>
+ <strong>${K.money(l.line_total)}</strong></div>
+ ${editable?`<div><button class="iconbtn" data-dec="${esc(l.product_id)}|${esc(l.size)}" aria-label="Diminuir">−</button>
+ <button class="iconbtn" data-inc="${esc(l.product_id)}|${esc(l.size)}" aria-label="Aumentar">+</button>
+ <button class="iconbtn" data-del="${esc(l.product_id)}|${esc(l.size)}" aria-label="Remover">✕</button></div>`:''}</div>`;}
+function summaryHtml(pr){return `
+ ${pr.missing_for_wholesale>0?`<div class="notice">Faltam <strong>${pr.missing_for_wholesale} peça(s)</strong> para o atacado a partir de 6 — pode misturar modelos.<div class="progress"><i style="width:${Math.min(100,pr.qty/6*100)}%"></i></div></div>`:''}
+ ${pr.blocked?`<div class="notice warn"><strong>Atacado com valor a confirmar:</strong> falta definir o valor de ${pr.missing.map(m=>esc(m.title)).join(', ')}. O pedido fica “Aguardando confirmação do valor”, o Pix fica bloqueado e a loja confirma o total final no WhatsApp antes de você pagar. Subtotal de referência no varejo: ${K.money(pr.reference_total)} (não pague esse valor).</div>`:''}
+ ${pr.type==='atacado'&&!pr.blocked?`<div class="notice ok">Atacado aplicado por modelo. Você economiza ${K.money(pr.savings)} em relação ao varejo.</div>`:''}
+ <p><strong>Total ${pr.blocked?'(a confirmar)':''}: ${pr.blocked?'—':K.money(pr.total)}</strong><br>
+ <span class="mut">Frete a combinar no WhatsApp — não está incluído neste total e não é grátis.</span></p>`;}
+function renderCart(){const pr=K.priceCart(cart);
+ $('#app').innerHTML=`<h1>Sacola</h1>${cart.length?pr.lines.map(l=>lineHtml(l,true)).join('')+summaryHtml(pr)+
+ `<button class="btn" id="goCheckout">Finalizar pedido</button>`:'<p class="notice">Sua sacola está vazia.</p>'}`;
+ const op=(attr,fn)=>$('#app').querySelectorAll('['+attr+']').forEach(b=>b.onclick=()=>{const[id,size]=b.getAttribute(attr).split('|');
+  const it=cart.find(i=>i.product_id===id&&i.size===size);fn(it);cart=cart.filter(i=>i.qty>0);saveCart();render();});
+ op('data-inc',i=>i.qty++);op('data-dec',i=>i.qty--);op('data-del',i=>i.qty=0);
+ const g=$('#goCheckout');if(g)g.onclick=()=>{view={name:'checkout'};render();window.scrollTo(0,0);};}
+function renderCheckout(){const pr=K.priceCart(cart);if(!cart.length){view={name:'cart'};return render();}
+ $('#app').innerHTML=`<h1>Finalizar pedido</h1>${pr.lines.map(l=>lineHtml(l,true)).join('')}${summaryHtml(pr)}
+ <form id="ck" novalidate>
+ <div class="field"><label for="ckName">Nome</label><input id="ckName" autocomplete="name" required></div>
+ <div class="field"><label for="ckPhone">Telefone / WhatsApp (com DDD)</label><input id="ckPhone" inputmode="tel" autocomplete="tel" placeholder="85 99999-9999" required></div>
+ <div class="field"><label for="ckEmail">E-mail</label><input id="ckEmail" type="email" autocomplete="email" required></div>
+ <p class="mut">Só guardamos nome, telefone e e-mail para você acompanhar o pedido. Endereço e frete são combinados no WhatsApp.</p>
+ <p class="err" id="ckErr"></p>
+ <button class="btn" id="ckBtn" type="submit">Confirmar pedido${pr.blocked?'':' — '+K.money(pr.total)}</button></form>`;
+ const op=(attr,fn)=>$('#app').querySelectorAll('['+attr+']').forEach(b=>b.onclick=()=>{const[id,size]=b.getAttribute(attr).split('|');
+  const it=cart.find(i=>i.product_id===id&&i.size===size);fn(it);cart=cart.filter(i=>i.qty>0);saveCart();render();});
+ op('data-inc',i=>i.qty++);op('data-dec',i=>i.qty--);op('data-del',i=>i.qty=0);
+ let sending=false;
+ $('#ck').onsubmit=async e=>{e.preventDefault();if(sending)return;
+  const name=$('#ckName').value.trim(),ph=K.validatePhoneBR($('#ckPhone').value),email=$('#ckEmail').value.trim();
+  if(name.length<2)return $('#ckErr').textContent='Informe seu nome.';
+  if(!ph.ok)return $('#ckErr').textContent=ph.error;
+  if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email))return $('#ckErr').textContent='Informe um e-mail válido.';
+  sending=true;$('#ckBtn').disabled=true;$('#ckBtn').textContent='Registrando…';
+  const payload={customer_name:name,phone:ph.digits,email,
+   idempotency_key:K.idempotencyKey(cart,ph.digits),
+   items:cart.map(i=>({product_id:i.product_id,size:i.size,qty:i.qty}))};
+  try{
+   if(C.demo){lastOrder={code:'DEMO-'+Date.now().toString(36).toUpperCase(),type:pr.type,status:pr.status,
+     total:pr.total,reference_total:pr.reference_total,created_at:new Date().toISOString(),lines:pr.lines,
+     customer_name:name,phone:ph.digits,email,demo:true};
+    const all=JSON.parse(localStorage.getItem('af_demo_orders')||'[]');all.push(lastOrder);
+    localStorage.setItem('af_demo_orders',JSON.stringify(all));}
+   else{const r=await AmoraDB.createOrder(payload);lastOrder=Array.isArray(r)?r[0]:r;
+    lastOrder.lines=pr.lines;}
+   cart=[];saveCart();view={name:'order'};render();window.scrollTo(0,0);
+  }catch(err){$('#ckErr').textContent='Não foi possível registrar: '+err.message+' Tente de novo ou fale no WhatsApp.';
+   sending=false;$('#ckBtn').disabled=false;$('#ckBtn').textContent='Confirmar pedido';}};}
+function pixHtml(order){const s=settings;
+ if(order.status==='aguardando_confirmacao_valor')
+  return `<div class="notice warn"><strong>Pix bloqueado por enquanto.</strong> A loja confirma o valor final no WhatsApp; depois disso o Pix é liberado aqui e no acompanhamento.</div>`;
+ if(!s||!s.pix_key)return `<div class="notice warn"><strong>Chave Pix a cadastrar pela loja.</strong> Ainda não há Pix configurado — não pague nenhuma chave recebida por outro canal sem confirmar no WhatsApp oficial.<br><button class="btn" disabled>Copiar Pix (indisponível)</button></div>`;
+ const amount=order.manual_total??order.total;
+ const payload=K.pixPayload({key:s.pix_key,name:s.pix_name,city:s.pix_city,amount,txid:order.code});
+ if(!payload)return `<div class="notice warn">Pix ainda não configurado por completo pela loja.</div>`;
+ return `<div class="notice"><h3>Pagar com Pix — ${K.money(amount)}</h3>
+ <p class="mut">Favorecido: ${esc(s.pix_name)} · Confira nome e valor no app do banco antes de confirmar.</p>
+ <div id="qr" aria-label="QR Code Pix"></div>
+ <div class="field"><label for="pixCode">Pix copia e cola</label><textarea id="pixCode" rows="3" readonly>${esc(payload)}</textarea></div>
+ <button class="btn" id="copyPix">Copiar código Pix</button>
+ <p class="mut">Se o QR não carregar, use o copia e cola acima — é o mesmo pagamento.</p></div>
+ <script>/* QR opcional via biblioteca, se disponível */<\/script>`;}
+function renderOrder(){const o=lastOrder;if(!o){view={name:'home'};return render();}
+ const msg=`Olá, Amora Fut! Fiz o pedido ${o.code} (${o.type}) pelo site.\n`+
+  (o.lines||[]).map(l=>`- ${l.title} (${l.type||''}) tam. ${l.size}: ${l.qty} × ${K.money(l.unit_price)} = ${K.money(l.line_total)}`).join('\n')+
+  `\nTotal sem frete: ${o.total!=null?K.money(o.manual_total??o.total):'a confirmar'}\nNome: ${o.customer_name||''}\nQuero combinar o frete/entrega.`;
+ $('#app').innerHTML=`<h1>Pedido registrado ✓</h1>
+ ${o.demo?'<p class="notice warn"><strong>Demonstração:</strong> este pedido só existe neste aparelho.</p>':''}
+ <div class="notice"><strong>Código: ${esc(o.code)}</strong><br>Tipo: ${esc(o.type)} · Status: ${esc(statusLabel(o.status))}<br>
+ Data: ${new Date(o.created_at).toLocaleString('pt-BR')}<br>
+ Total sem frete: <strong>${o.total!=null?K.money(o.manual_total??o.total):'a confirmar no WhatsApp'}</strong></div>
+ ${(o.lines||[]).map(l=>lineHtml(l,false)).join('')}${pixHtml(o)}
+ <p><a class="btn wa" style="display:block;text-align:center;text-decoration:none" href="${waLink(msg)}" target="_blank" rel="noopener">Continuar no WhatsApp da loja</a></p>
+ <p><button class="btn ghost noprint" onclick="window.print()">Imprimir / salvar PDF</button></p>
+ <p class="mut">Guarde o código ${esc(o.code)}: acompanhe em “Acompanhar pedido” com código + telefone ou e-mail.</p>`;
+ const cp=$('#copyPix');if(cp)cp.onclick=async()=>{try{await navigator.clipboard.writeText($('#pixCode').value);toast('Código Pix copiado ✓');}
+  catch(e){$('#pixCode').select();toast('Selecione e copie o código Pix.');}};
+ drawQr(o);}
+function drawQr(o){const el=$('#qr'),code=$('#pixCode');if(!el||!code)return;
+ const s=document.createElement('script');
+ s.src='https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js';
+ s.onload=()=>{try{new QRCode(el,{text:code.value,width:220,height:220});}
+  catch(e){el.innerHTML='<p class="mut">QR indisponível — use o copia e cola.</p>';}};
+ s.onerror=()=>{el.innerHTML='<p class="mut">QR indisponível — use o copia e cola.</p>';};
+ document.head.appendChild(s);}
+function statusLabel(s){return{aguardando_pagamento:'Aguardando pagamento',
+ aguardando_confirmacao_valor:'Aguardando confirmação do valor',
+ pagamento_confirmado:'Pagamento confirmado',enviado:'Enviado / pronto para retirada',
+ entregue:'Entregue',cancelado:'Cancelado'}[s]||s;}
+function renderTrack(){$('#app').innerHTML=`<h1>Acompanhar pedido</h1>
+ <form id="tr"><div class="field"><label for="trCode">Código do pedido</label><input id="trCode" required placeholder="Ex.: AF-2026-0001"></div>
+ <div class="field"><label for="trContact">Telefone ou e-mail do pedido</label><input id="trContact" required></div>
+ <p class="err" id="trErr"></p><button class="btn">Consultar</button></form><div id="trOut"></div>`;
+ $('#tr').onsubmit=async e=>{e.preventDefault();const code=$('#trCode').value.trim(),contact=$('#trContact').value.trim();
+  try{let o;
+   if(C.demo){o=(JSON.parse(localStorage.getItem('af_demo_orders')||'[]'))
+     .find(x=>x.code.toUpperCase()===code.toUpperCase()&&(x.phone.endsWith(contact.replace(/\D/g,''))||x.email===contact));}
+   else{const r=await AmoraDB.trackOrder(code,contact);o=Array.isArray(r)?r[0]:r;}
+   if(!o)throw new Error('Pedido não encontrado. Confira código e telefone/e-mail.');
+   lastOrder={...o,lines:o.items||o.lines||[]};
+   $('#trOut').innerHTML=`<div class="notice"><strong>${esc(o.code)}</strong> · ${esc(o.type)} · ${esc(statusLabel(o.status))}<br>
+   Total sem frete: ${o.total!=null?K.money(o.manual_total??o.total):'a confirmar'}</div>
+   ${(lastOrder.lines).map(l=>lineHtml({...l,unit_price:l.unit_price,line_total:l.line_total},false)).join('')}${pixHtml(lastOrder)}`;
+   const cp=$('#copyPix');if(cp)cp.onclick=async()=>{await navigator.clipboard.writeText($('#pixCode').value).catch(()=>{});toast('Código Pix copiado ✓');};
+   drawQr(lastOrder);
+  }catch(err){$('#trErr').textContent=err.message;}};}
+function renderHelp(){$('#app').innerHTML=`<h1>Ajuda</h1>
+ <h2>Atacado</h2><p>A partir de 6 peças, podendo misturar modelos, times, tamanhos e versões. O valor varia por modelo: quando definido pela loja, aparece na camisa; quando não, consulte no WhatsApp e o Pix só libera após a confirmação do total.</p>
+ <h2>Tamanhos</h2><p>P, M, G, GG e 3G conforme estoque de cada modelo. Sem medidas conferidas publicadas — tire a dúvida no WhatsApp antes de fechar.</p>
+ <h2>Entrega e frete</h2><p>Frete e entrega/retirada são combinados no WhatsApp após o pedido. O total do site não inclui frete. Não prometemos prazo sem confirmar com você.</p>
+ <h2>Pagamento</h2><p>Pix na tela do pedido, quando a loja tiver cadastrado a chave no painel. Confira favorecido e valor no app do banco.</p>
+ <h2>Trocas</h2><p>Fale no WhatsApp da loja para combinar; não há regra automática publicada aqui.</p>
+ <p><a href="${waLink('Olá! Preciso de ajuda com um pedido/camisa.')}" target="_blank" rel="noopener">Falar no WhatsApp ${C.whatsappDisplay}</a></p>`;}
+function renderFavs(){const l=products.filter(p=>favs.includes(p.id));
+ $('#app').innerHTML=`<h1>Favoritos</h1><div class="grid">${l.map(card).join('')||'<p class="notice">Nenhuma camisa favoritada ainda.</p>'}</div>`;bindCards($('#app'));}
+function render(){({home:renderHome,catalog:renderCatalog,cart:renderCart,checkout:renderCheckout,
+ order:renderOrder,track:renderTrack,help:renderHelp,favs:renderFavs}[view.name]||renderHome)();}
+async function load(){
+ $('#waFoot').href=waLink('Olá, Amora Fut!');$('#waBar').href=waLink('Olá, Amora Fut!');
+ if(C.demo)$('#demoBar').hidden=false;
+ try{
+  if(C.demo){const d=await(await fetch('data/catalogo-demo.json')).json();products=d.products;
+   settings=JSON.parse(localStorage.getItem('af_demo_settings')||'null');}
+  else{[products,settings]=await Promise.all([AmoraDB.publicProducts(),AmoraDB.publicSettings().catch(()=>null)]);}
+ }catch(e){$('#app').innerHTML=`<p class="notice warn">Não foi possível carregar o catálogo agora. Tente de novo ou fale no <a href="${waLink('Olá! O site não carregou o catálogo.')}">WhatsApp</a>.</p>`;return;}
+ const cats=['Início','Torcedor','Jogador','Retrô','Atacado 6+','Acompanhar pedido','Ajuda','Área da loja'];
+ $('#catNav').innerHTML=cats.map(c=>`<button data-cat="${c}">${c}</button>`).join('');
+ $('#catNav').querySelectorAll('[data-cat]').forEach(b=>b.onclick=()=>{const c=b.dataset.cat;
+  if(c==='Início')view={name:'home'};else if(c==='Acompanhar pedido')view={name:'track'};
+  else if(c==='Ajuda'||c==='Atacado 6+')view={name:'help'};
+  else if(c==='Área da loja'){location.href='admin/'+(C.demo?'?demo=1':'');return;}
+  else view={name:'catalog',type:c};render();window.scrollTo(0,0);});
+ saveCart();
+ const h=location.hash.replace('#','');
+ if(h==='acompanhar')view={name:'track'};else if(h==='ajuda')view={name:'help'};
+ render();}
+$('#searchForm').onsubmit=e=>{e.preventDefault();view={name:'catalog',q:$('#q').value.trim()};render();};
+$('#cartBtn').onclick=()=>{view={name:'cart'};render();};
+$('#favBtn').onclick=()=>{view={name:'favs'};render();};
+document.querySelectorAll('.bottombar [data-go]').forEach(b=>b.onclick=()=>{const g=b.dataset.go;
+ if(g==='inicio')view={name:'home'};if(g==='favoritos')view={name:'favs'};if(g==='sacola')view={name:'cart'};
+ if(g==='buscar'){$('#q').focus();return;}render();window.scrollTo(0,0);});
+window.addEventListener('beforeunload',e=>{if(cart.length&&view.name==='checkout'){e.preventDefault();}});
+load();
