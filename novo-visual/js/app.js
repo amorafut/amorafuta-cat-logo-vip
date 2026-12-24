@@ -15,11 +15,12 @@ const img=(p,cls)=>p.image_url?`<img class="${cls||''}" src="${esc(p.image_url)}
 function wLine(p){return p.wholesale_price!=null&&Number(p.wholesale_price)>0
  ?`<div class="wprice">Atacado a partir de 6 peças: ${K.money(p.wholesale_price)} por peça</div>`
  :`<div class="wprice">Atacado a partir de 6 peças — consulte no WhatsApp</div>`;}
+const isOut=p=>p.sold_out===true||K.SIZES.every(sz=>((p.stock||{})[sz]||0)<=0);
 function card(p){const sizes=K.SIZES.map(sz=>{const st=(p.stock||{})[sz]||0;
   return `<button data-csize="${esc(p.id)}|${sz}" aria-pressed="false" ${st<=0?'disabled':''}>${sz}</button>`}).join('');
- return `<article class="card"><button class="cardimg" data-open="${esc(p.id)}" aria-label="Abrir ${esc(p.title)}">${img(p)}</button><div class="bd">
+ return `<article class="card${isOut(p)?' esgotada':''}"><button class="cardimg" data-open="${esc(p.id)}" aria-label="Abrir ${esc(p.title)}">${img(p)}</button><div class="bd">
  <div class="mut">${esc(p.club)} · ${esc(p.type)}${p.season?' · '+esc(p.season):''}</div>
- <h3><button class="cardtitle" data-open="${esc(p.id)}">${esc(p.title)}</button></h3><div class="price">${K.money(p.retail_price)}</div>${wLine(p)}
+ <h3><button class="cardtitle" data-open="${esc(p.id)}">${esc(p.title)}</button></h3><div class="price">${K.money(p.retail_price)}</div>${wLine(p)}${isOut(p)?'<div class="outbadge">Esgotada</div>':''}
  <div class="sizes small" role="group" aria-label="Tamanhos de ${esc(p.title)}">${sizes}</div>
  <p><button class="btn" data-cadd="${esc(p.id)}">Adicionar à sacola</button></p>
  <p><button class="btn ghost" data-open="${esc(p.id)}">Ver camisa</button></p>
@@ -38,7 +39,7 @@ function bindCards(root){root.querySelectorAll('[data-open]').forEach(b=>b.oncli
  root.querySelectorAll('[data-fav]').forEach(b=>b.onclick=()=>{const id=b.dataset.fav;
   favs=favs.includes(id)?favs.filter(x=>x!==id):[...favs,id];
   localStorage.setItem('af_favs',JSON.stringify(favs));render();});}
-function shelf(title,list){return list.length?`<h2>${esc(title)}</h2><div class="row">${list.slice(0,8).map(card).join('')}</div>`:'';}
+function shelf(title,list){list=[...list].sort((a,b)=>isOut(a)-isOut(b));return list.length?`<h2>${esc(title)}</h2><div class="row">${list.slice(0,8).map(card).join('')}</div>`:'';}
 function renderHome(){const pub=products.filter(p=>p.published!==false);
  const clubs=[...new Set(pub.map(p=>p.club))].slice(0,10);
  $('#app').innerHTML=`
@@ -46,14 +47,14 @@ function renderHome(){const pub=products.filter(p=>p.published!==false);
  <p>Torcedor, Jogador e Retrô — escolha seu time e feche pelo site ou no WhatsApp.</p></section>
  <section class="wholesale-banner"><strong>Atacado a partir de 6 peças</strong> — pode misturar modelos, times, tamanhos e versões. O valor varia por modelo e aparece em cada camisa quando já definido pela loja; sem valor definido, consulte no WhatsApp. <a href="${waLink('Olá! Quero saber os valores de atacado a partir de 6 peças.')}" target="_blank" rel="noopener">Consultar valores</a></section>
  <h2>Categorias por clube</h2><div class="row">${clubs.map(c=>`<button class="iconbtn" data-club="${esc(c)}">${esc(c)}</button>`).join('')}</div>
- ${shelf('Destaques',pub.filter(p=>p.featured))}
+ ${shelf('Destaques',pub.filter(p=>p.featured&&!isOut(p)))}
  ${shelf('Torcedor',pub.filter(p=>p.type==='Torcedor'))}
  ${shelf('Jogador',pub.filter(p=>p.type==='Jogador'))}
  ${shelf('Retrô',pub.filter(p=>p.type==='Retrô'))}
  ${recent.length?shelf('Vistas recentemente',recent.map(id=>pub.find(p=>p.id===id)).filter(Boolean)):''}
  <p class="notice">Página inicial leve: o catálogo completo abre ao escolher uma categoria ou buscar.</p>`;
  bindCards($('#app'));$('#app').querySelectorAll('[data-club]').forEach(b=>b.onclick=()=>{view={name:'catalog',club:b.dataset.club};render();});}
-function filtered(){let l=products.filter(p=>p.published!==false);const f=view;
+function filtered(){let l=products.filter(p=>p.published!==false);l.sort((a,b)=>isOut(a)-isOut(b));const f=view;
  if(f.club)l=l.filter(p=>p.club===f.club);if(f.type)l=l.filter(p=>p.type===f.type);
  if(f.q){const q=K.norm(f.q);l=l.filter(p=>K.norm([p.club,p.title,p.type,p.season,p.sku].join(' ')).includes(q));}
  if(f.size)l=l.filter(p=>(p.stock||{})[f.size]>0);
