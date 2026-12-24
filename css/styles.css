@@ -146,3 +146,21 @@ img,video{max-width:100%}
  .card{min-width:260px}
  .herotile.big{min-height:380px}
 }
+
+/* Celular: duas camisas por fileira, na tela inicial e no catálogo */
+@media(max-width:640px){
+ .row{gap:10px}
+ .row .card{flex:0 0 calc(50% - 5px);min-width:0;max-width:none}
+ .grid{grid-template-columns:1fr 1fr;gap:10px}
+ .card .bd{padding:10px}
+ .card h3{font-size:14px;line-height:1.25}
+ .card .mut{font-size:11px}
+ .price{font-size:20px}
+ .wprice{font-size:12px}
+ .sizes{gap:5px}
+ .sizes button{min-width:34px;padding:7px 6px;font-size:13px}
+ .cardactions{grid-template-columns:1fr;gap:7px}
+ .cardactions .btn{padding:11px 8px;font-size:14px}
+ .favheart{width:34px;height:34px;font-size:16px}
+ .typebadge{font-size:10px;padding:4px 8px}
+}
