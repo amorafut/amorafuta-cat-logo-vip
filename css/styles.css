@@ -111,3 +111,6 @@ table{width:100%;border-collapse:collapse}td,th{padding:9px;border-bottom:1px so
 @media(min-width:760px){body{padding-bottom:0}.bottombar{display:none}.herotile.big{min-height:420px}}
 @media(max-width:560px){.logo>span:last-child{display:none}.topin{gap:7px;padding:10px 12px}.iconbtn.sacola{padding:10px 11px}.infoboxes{grid-template-columns:1fr 1fr 1fr;gap:7px}.infoboxes div{padding:10px 8px}.infoboxes strong{font-size:11px}.infoboxes span{font-size:11px}.card{min-width:238px}}
 @media print{.bottombar,header.top,nav.cats,.noprint{display:none!important}body{padding:0;background:#fff;color:#000}}
+
+.logoimg{height:44px;width:auto;max-width:190px;object-fit:contain;display:block}
+@media(max-width:560px){.logoimg{height:36px;max-width:150px}}
