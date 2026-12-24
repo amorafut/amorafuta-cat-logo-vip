@@ -114,3 +114,35 @@ table{width:100%;border-collapse:collapse}td,th{padding:9px;border-bottom:1px so
 
 .logoimg{height:44px;width:auto;max-width:190px;object-fit:contain;display:block}
 @media(max-width:560px){.logoimg{height:36px;max-width:150px}}
+
+/* Responsivo: celular estreito (Fold fechado), tablet (Fold aberto) e computador */
+*,*::before,*::after{box-sizing:border-box}
+html,body{max-width:100%;overflow-x:clip}
+img,video{max-width:100%}
+.topin{flex-wrap:wrap}
+.logo{flex:none;min-width:0}
+.search{min-width:140px}
+.row{max-width:100%}
+.catblock{flex-wrap:wrap;gap:6px}
+@media(max-width:640px){
+ .topin{padding:8px 10px;gap:8px}
+ .logoimg{height:32px;max-width:128px}
+ .search{order:3;flex:1 1 100%}
+ .iconbtn.round{width:40px;height:40px;margin-left:auto}
+ .iconbtn.sacola{padding:9px 12px;white-space:nowrap}
+ main{padding:0 12px 40px}
+ nav.cats{padding:8px 12px 10px}
+ .herogrid{grid-template-columns:1.2fr 1fr;gap:8px}
+ .herotile{min-height:120px}.herotile.big{min-height:248px}
+ .heroinfo{left:6px;right:6px;bottom:6px;padding:7px 8px}
+ .heroinfo strong{font-size:13px}
+ .card{min-width:min(238px,78vw);max-width:min(280px,84vw)}
+ .grid{grid-template-columns:repeat(auto-fill,minmax(min(230px,100%),1fr))}
+ .infoboxes{grid-template-columns:1fr 1fr 1fr}
+ .topstrip{font-size:11px;text-align:center;padding-left:8px;padding-right:8px}
+}
+@media(min-width:641px) and (max-width:1024px){
+ main{padding:0 20px 48px}
+ .card{min-width:260px}
+ .herotile.big{min-height:380px}
+}
