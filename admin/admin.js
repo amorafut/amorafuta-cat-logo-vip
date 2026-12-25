@@ -58,7 +58,10 @@ function renderProducts(){$('#tabOut').innerHTML=`<h1>Produtos</h1>
   image_url:'',description:'',stock:{P:0,M:0,G:0,GG:0,'3G':0}});}
 function editProduct(p){dirty=false;const st=p.stock||{};
  $('#pForm').innerHTML=`<h2>${p.id?'Editar':'Novo'} — ${esc(p.sku)}</h2><form id="pf">
- <div class="field"><label>Foto (1 foto — URL ou caminho) <input name="image_url" value="${esc(p.image_url||'')}"></label>
+ <div class="field"><label>Foto da camisa</label>
+ <input type="file" id="photoFile" accept="image/*">
+ <p class="mut" id="photoMsg">Toque para escolher a foto do celular (1080×1350). Ela sobe sozinha.</p>
+ <label>Endereço da foto (preenche sozinho ao enviar) <input name="image_url" value="${esc(p.image_url||'')}"></label>
  <div id="prev">${p.image_url?`<img class="zoom" src="${esc(p.image_url)}" alt="Prévia">`:''}</div></div>
  ${[['club','Clube',p.club],['title','Título',p.title],['season','Temporada',p.season||''],
    ['supplier','Fornecedor',p.supplier||''],['category','Categoria',p.category||'Clubes']]
@@ -79,6 +82,16 @@ function editProduct(p){dirty=false;const st=p.stock||{};
  $('#pForm').scrollIntoView({behavior:'smooth'});
  const form=$('#pf');form.oninput=()=>dirty=true;
  form.image_url.oninput=e=>{$('#prev').innerHTML=e.target.value?`<img class="zoom" src="${esc(e.target.value)}" alt="Prévia">`:'';};
+ const pf=$('#photoFile');if(pf)pf.onchange=async()=>{const file=pf.files&&pf.files[0];if(!file)return;
+  const msg=$('#photoMsg');msg.textContent='Enviando foto…';
+  try{if(C.demo)throw new Error('Envio de foto só no painel real, fora da demonstração.');
+   const ext=(file.name.split('.').pop()||'jpg').toLowerCase().replace(/[^a-z0-9]/g,'')||'jpg';
+   const path=(p.sku||'produto').toLowerCase()+'-'+Date.now()+'.'+ext;
+   const url=await AmoraDB.uploadPhoto(token,file,path);
+   form.image_url.value=url;dirty=true;
+   $('#prev').innerHTML=`<img class="zoom" src="${esc(url)}" alt="Prévia">`;
+   msg.textContent='Foto enviada ✓ Agora é só salvar o produto.';
+  }catch(err){msg.textContent='Não consegui enviar: '+err.message;}};
  $('#ptype').onchange=e=>{const sug=K.RETAIL_SUGGESTION[e.target.value];
   if(sug&&confirm('Usar varejo sugerido de '+K.money(sug)+' para '+e.target.value+'?'))form.retail_price.value=sug;};
  const del=$('#delP');if(del)del.onclick=async()=>{if(!confirm('Excluir '+p.title+'? Essa ação não tem volta.'))return;
