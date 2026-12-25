@@ -30,34 +30,100 @@ async function loadAll(){
 function saveDemo(){if(!C.demo)return;localStorage.setItem('af_demo_products',JSON.stringify(products));
  localStorage.setItem('af_demo_orders',JSON.stringify(orders));
  localStorage.setItem('af_demo_settings',JSON.stringify(settings));}
-function render(){({dash:renderDash,products:renderProducts,orders:renderOrders,pix:renderPix,settings:renderSettings}[tab])();}
+function render(){$('#tabs').querySelectorAll('[data-tab]').forEach(b=>
+  b.classList.toggle('active',b.dataset.tab===tab));
+ ({dash:renderDash,products:renderProducts,orders:renderOrders,pix:renderPix,settings:renderSettings}[tab])();}
+const stockTotal=p=>K.SIZES.reduce((a,sz)=>a+((p.stock||{})[sz]||0),0);
+const stockSummary=p=>K.SIZES.filter(sz=>((p.stock||{})[sz]||0)>0)
+ .map(sz=>sz+': '+(p.stock||{})[sz]).join(' · ')||'sem estoque';
+const goTab=t=>{tab=t;render();};
 function renderDash(){const d=K.dashboard(orders);
- $('#tabOut').innerHTML=`<h1>Dashboard</h1>
- <div class="prices"><span>Vendas confirmadas: ${K.money(d.revenue)}</span>
- <span>Pedidos confirmados: ${d.confirmed_orders}</span><span>Pendentes: ${d.pending_orders}</span>
- <span>Produtos: ${products.length} (${products.filter(p=>p.published).length} publicados)</span></div>
+ const today=new Date().toDateString();
+ const confirmed=orders.filter(o=>['pagamento_confirmado','enviado','entregue'].includes(o.status));
+ const pieces=confirmed.reduce((a,o)=>a+(o.items||o.lines||[]).reduce((x,l)=>x+(l.qty||0),0),0);
+ const pub=products.filter(p=>p.published);
+ const stat=(lbl,num,hint,cls)=>`<div class="stat ${cls||''}"><div class="lbl">${lbl}</div>
+  <div class="num ${cls==='pinknum'?'pink':''}">${num}</div><div class="hint">${hint}</div></div>`;
+ $('#tabOut').innerHTML=`<h1 class="page">Dashboard</h1>
+ <p class="sub">${new Date().toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long'})} · números reais da loja, sem venda inventada.</p>
+ <button class="action" id="dashNew"><strong>+ Cadastrar produto</strong><span>Foto única e SKU automático</span></button>
+ <button class="action" id="dashSale"><strong>Registrar venda</strong><span>Venda do WhatsApp ou pessoal</span></button>
+ <button class="action" id="dashPix"><strong>Pix da loja</strong><span>${settings&&settings.pix_key?'Cadastrado: '+esc(maskPix(settings.pix_key)):'Ainda não cadastrado'}</span></button>
+ <div class="grid2">
+ <div class="stat hero"><div class="lbl">Faturamento confirmado</div>
+ <div class="num">${K.money(d.revenue)}</div><div class="hint">só pagamento confirmado</div></div>
+ ${stat('Pedidos de hoje',orders.filter(o=>new Date(o.created_at).toDateString()===today).length,'pedidos recebidos hoje')}
+ ${stat('Aguardando pagamento',d.pending_orders,'pedidos pendentes','pinknum')}
+ ${stat('Peças vendidas',pieces,'em vendas confirmadas')}
+ ${stat('Ticket médio',d.confirmed_orders?K.money(d.revenue/d.confirmed_orders):K.money(0),d.confirmed_orders+' vendas confirmadas')}
+ ${stat('Produtos publicados',pub.length,products.length+' cadastrados · '+(products.length-pub.length)+' em rascunho')}
+ ${stat('Estoque baixo',pub.filter(p=>stockTotal(p)>0&&stockTotal(p)<=2).length,'publicados com até 2 peças','pinknum')}
+ ${stat('Esgotados',pub.filter(p=>stockTotal(p)<=0).length,'publicados sem estoque (ocultos na loja)')}
+ </div>
  <p class="notice">Contagem honesta: só pagamento confirmado/enviado/entregue, sem dupla contagem; pedido aguardando confirmação de valor não entra até o total final ser salvo e o pagamento confirmado.<br>
- Pix cadastrada: <strong>${esc(maskPix(settings&&settings.pix_key))}</strong> (chave inteira só na aba Pix).</p>`;}
-function renderProducts(){$('#tabOut').innerHTML=`<h1>Produtos</h1>
- <p><button class="btn" id="newP">+ Novo produto (SKU ${K.nextSku(products)})</button></p>
- <div class="field"><input id="pSearch" type="search" placeholder="Buscar por clube, título ou SKU" aria-label="Buscar produto"></div>
- <div id="pList"></div><div id="pForm"></div>`;
- const list=()=>{const q=K.norm($('#pSearch').value);
-  $('#pList').innerHTML=products.filter(p=>!q||K.norm([p.club,p.title,p.sku].join(' ')).includes(q))
-  .map(p=>`<div class="line">${p.image_url?`<img src="${esc(p.image_url)}" alt="">`:'<div class="ph">👕</div>'}
-   <div style="flex:1"><strong>${esc(p.title)}</strong><div class="mut">${esc(p.sku)} · ${esc(p.club)} · ${esc(p.type)} · ${p.published?'publicado':'rascunho'}</div>
-   Varejo ${K.money(p.retail_price)} · Atacado ${p.wholesale_price!=null?K.money(p.wholesale_price):'não definido'}</div>
-   <button class="iconbtn" data-edit="${esc(p.id)}">Editar</button>
-   <button class="iconbtn" data-dup="${esc(p.id)}">Duplicar</button></div>`).join('')||'<p class="notice">Nenhum produto.</p>';
-  $('#pList').querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>editProduct(products.find(p=>p.id===b.dataset.edit)));
-  $('#pList').querySelectorAll('[data-dup]').forEach(b=>b.onclick=()=>{const p=products.find(x=>x.id===b.dataset.dup);
-   editProduct({...p,id:'',sku:K.nextSku(products),title:p.title+' (cópia)',published:false});});};
- $('#pSearch').oninput=list;list();
+ Pix cadastrada: <strong>${esc(maskPix(settings&&settings.pix_key))}</strong> (chave inteira só na aba Pix).</p>`;
+ $('#dashNew').onclick=()=>{goTab('products');$('#newP').click();};
+ $('#dashSale').onclick=()=>{goTab('orders');$('#manual').click();};
+ $('#dashPix').onclick=()=>goTab('pix');}
+function renderProducts(){const cats=[...new Set(products.map(p=>p.category).filter(Boolean))].sort();
+ const types=[...new Set(products.map(p=>p.type).filter(Boolean))].sort();
+ $('#tabOut').innerHTML=`<h1 class="page">Produtos</h1>
+ <p class="sub">${products.length} cadastrados · ${products.filter(p=>p.published).length} publicados na loja. SKU em sequência, uma foto por produto.</p>
+ <div class="rowbtns"><span class="sp"></span>
+ <button class="btn" id="newP">+ Novo produto (SKU ${K.nextSku(products)})</button></div>
+ <div class="card"><div class="filters">
+ <div class="field full"><label>Buscar</label>
+ <input id="pSearch" type="search" placeholder="SKU, clube, modelo…" aria-label="Buscar produto"></div>
+ <div class="field"><label>Status</label><select id="pStatus">
+ <option value="">Todos</option><option value="pub">Publicados</option><option value="draft">Rascunhos</option></select></div>
+ <div class="field"><label>Tipo / versão</label><select id="pType"><option value="">Todas</option>
+ ${types.map(t=>`<option>${esc(t)}</option>`).join('')}</select></div>
+ <div class="field"><label>Categoria</label><select id="pCat"><option value="">Todas</option>
+ ${cats.map(c=>`<option>${esc(c)}</option>`).join('')}</select></div>
+ </div></div><p class="mut" id="pCount"></p><div id="pList"></div><div id="pForm"></div>`;
+ const list=()=>{const q=K.norm($('#pSearch').value),st=$('#pStatus').value,
+   ty=$('#pType').value,ct=$('#pCat').value;
+  const found=products.filter(p=>(!q||K.norm([p.club,p.title,p.sku].join(' ')).includes(q))
+   &&(!st||(st==='pub')===!!p.published)&&(!ty||p.type===ty)&&(!ct||p.category===ct));
+  $('#pCount').textContent=found.length+' produtos encontrados';
+  $('#pList').innerHTML=found.map(p=>`<div class="pcard">
+   ${p.image_url?`<img src="${esc(p.image_url)}" alt="">`:'<div class="ph">👕</div>'}
+   <div class="info"><span class="sku">${esc(p.sku)}</span>
+   <span class="badge ${p.published?'':'draft'}">${p.published?'Publicado':'Rascunho'}</span>
+   ${p.featured?'<span class="badge feat">Destaque</span>':''}
+   <h3>${esc(p.title)}</h3>
+   <div class="mut">${esc(p.club)} · ${esc(p.type)} · ${esc(p.category||'')}${p.season?' · '+esc(p.season):''}</div>
+   <div><span class="price">${K.money(p.retail_price)}</span> <span class="mut">varejo ·
+   atacado ${p.wholesale_price!=null?K.money(p.wholesale_price)+' por peça':'a definir — loja mostra “consulte no WhatsApp”'}</span></div>
+   <div class="mut">Estoque: ${stockTotal(p)} (${stockSummary(p)})</div>
+   <div class="pactions"><button class="btn navy small" data-edit="${esc(p.id)}">Editar</button>
+   <button class="btn ghost small" data-dup="${esc(p.id)}">Duplicar</button>
+   <button class="btn ghost small" data-toggle="${esc(p.id)}">${p.published?'Despublicar':'Publicar'}</button>
+   <button class="btn danger small" data-del="${esc(p.id)}">Excluir</button></div>
+   </div></div>`).join('')||'<div class="empty"><h3>Nenhum produto encontrado</h3><p class="mut">Tente outra busca ou cadastre um produto novo.</p></div>';
+  $('#pList').querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>editProduct(products.find(p=>String(p.id)===b.dataset.edit)));
+  $('#pList').querySelectorAll('[data-dup]').forEach(b=>b.onclick=()=>{const p=products.find(x=>String(x.id)===b.dataset.dup);
+   editProduct({...p,id:'',sku:K.nextSku(products),title:p.title+' (cópia)',published:false});});
+  $('#pList').querySelectorAll('[data-toggle]').forEach(b=>b.onclick=async()=>{
+   const p=products.find(x=>String(x.id)===b.dataset.toggle);
+   try{if(C.demo){p.published=!p.published;saveDemo();render();}
+    else{await AmoraDB.adminPatch(token,'amora_products','id=eq.'+encodeURIComponent(p.id),
+     {published:!p.published,updated_at:new Date().toISOString()});
+     toast(p.published?'Produto despublicado.':'Produto publicado ✓');await loadAll();}}
+   catch(err){toast('Não consegui: '+err.message);}});
+  $('#pList').querySelectorAll('[data-del]').forEach(b=>b.onclick=async()=>{
+   const p=products.find(x=>String(x.id)===b.dataset.del);
+   if(!confirm('Excluir '+p.title+'? Essa ação não tem volta.'))return;
+   try{if(C.demo){products=products.filter(x=>x.id!==p.id);saveDemo();}
+    else await AmoraDB.adminDelete(token,'amora_products','id=eq.'+encodeURIComponent(p.id));
+    dirty=false;toast('Produto excluído.');await loadAll();}
+   catch(err){toast('Não consegui excluir: '+err.message);}});};
+ ['pSearch','pStatus','pType','pCat'].forEach(id=>$('#'+id).oninput=list);list();
  $('#newP').onclick=()=>editProduct({id:'',sku:K.nextSku(products),club:'',title:'',season:'',supplier:'',
   category:'Clubes',type:'Torcedor',retail_price:95,wholesale_price:null,featured:false,published:false,
   image_url:'',description:'',stock:{P:0,M:0,G:0,GG:0,'3G':0}});}
 function editProduct(p){dirty=false;const st=p.stock||{};
- $('#pForm').innerHTML=`<h2>${p.id?'Editar':'Novo'} — ${esc(p.sku)}</h2><form id="pf">
+ $('#pForm').innerHTML=`<div class="card"><h2>${p.id?'Editar':'Novo'} — ${esc(p.sku)}</h2><form id="pf">
  <div class="field"><label>Foto da camisa</label>
  <input type="file" id="photoFile" accept="image/*">
  <p class="mut" id="photoMsg">Toque para escolher a foto do celular (1080×1350). Ela sobe sozinha.</p>
@@ -65,20 +131,20 @@ function editProduct(p){dirty=false;const st=p.stock||{};
  <div id="prev">${p.image_url?`<img class="zoom" src="${esc(p.image_url)}" alt="Prévia">`:''}</div></div>
  ${[['club','Clube',p.club],['title','Título',p.title],['season','Temporada',p.season||''],
    ['supplier','Fornecedor',p.supplier||''],['category','Categoria',p.category||'Clubes']]
-   .map(([n,l,v])=>`<div class="field"><label>${l} <input name="${n}" value="${esc(v)}"></label></div>`).join('')}
- <div class="field"><label>Tipo <select name="type" id="ptype">
- ${['Torcedor','Jogador','Retrô','Kit treino','Kit infantil'].map(t=>`<option ${p.type===t?'selected':''}>${t}</option>`).join('')}</select></label></div>
- <div class="field"><label>Varejo (R$) <input name="retail_price" inputmode="decimal" value="${p.retail_price??''}"></label>
+   .map(([n,l,v])=>`<div class="field"><label>${l}</label><input name="${n}" value="${esc(v)}"></div>`).join('')}
+ <div class="field"><label>Tipo / versão</label><select name="type" id="ptype">
+ ${['Torcedor','Jogador','Retrô','Kit treino','Kit infantil'].map(t=>`<option ${p.type===t?'selected':''}>${t}</option>`).join('')}</select></div>
+ <div class="field"><label>Varejo (R$)</label><input name="retail_price" inputmode="decimal" value="${p.retail_price??''}">
  <span class="mut">Sugestão: Torcedor 95 · Jogador 115 · Retrô 140. Aceita vírgula (ex.: 95,00).</span></div>
- <div class="field"><label>Atacado por peça (R$, vazio = consulte no WhatsApp) <input name="wholesale_price" inputmode="decimal" value="${p.wholesale_price??''}"></label></div>
- <fieldset><legend>Estoque por tamanho</legend>${K.SIZES.map(s=>
-  `<label>${s} <input name="stock_${s}" type="number" min="0" step="1" value="${st[s]||0}" style="width:80px"></label>`).join(' ')}</fieldset>
- <div class="field"><label>Descrição <textarea name="description" rows="3">${esc(p.description||'')}</textarea></label></div>
- <label><input type="checkbox" name="featured" ${p.featured?'checked':''}> Destaque</label>
- <label><input type="checkbox" name="published" ${p.published?'checked':''}> Publicado (desmarcar = rascunho/despublicar)</label>
+ <div class="field"><label>Atacado por peça (R$, vazio = consulte no WhatsApp)</label><input name="wholesale_price" inputmode="decimal" value="${p.wholesale_price??''}"></div>
+ <fieldset><legend>Estoque por tamanho</legend><div class="stockgrid">${K.SIZES.map(s=>
+  `<label>${s} <input name="stock_${s}" type="number" min="0" step="1" value="${st[s]||0}"></label>`).join('')}</div></fieldset>
+ <div class="field"><label>Descrição</label><textarea name="description" rows="3">${esc(p.description||'')}</textarea></div>
+ <label class="check"><input type="checkbox" name="featured" ${p.featured?'checked':''}> Destaque</label>
+ <label class="check"><input type="checkbox" name="published" ${p.published?'checked':''}> Publicado (desmarcar = rascunho/despublicar)</label>
  <p class="err" id="pfErr"></p>
  <button class="btn" type="submit">Salvar produto</button>
- ${p.id?'<p><button class="btn ghost" type="button" id="delP">Excluir produto</button></p>':''}</form>`;
+ ${p.id?'<p><button class="btn danger" type="button" id="delP">Excluir produto</button></p>':''}</form></div>`;
  $('#pForm').scrollIntoView({behavior:'smooth'});
  const form=$('#pf');form.oninput=()=>dirty=true;
  form.image_url.oninput=e=>{$('#prev').innerHTML=e.target.value?`<img class="zoom" src="${esc(e.target.value)}" alt="Prévia">`:'';};
@@ -122,30 +188,49 @@ function editProduct(p){dirty=false;const st=p.stock||{};
 function statusLabel(s){return{aguardando_pagamento:'Aguardando pagamento',
  aguardando_confirmacao_valor:'Aguardando confirmação do valor',pagamento_confirmado:'Pagamento confirmado',
  enviado:'Enviado / pronto',entregue:'Entregue',cancelado:'Cancelado'}[s]||s;}
-function renderOrders(){$('#tabOut').innerHTML=`<h1>Pedidos / vendas</h1>
- <p><button class="btn ghost" id="csv">Exportar CSV (protegido pelo login)</button>
- <button class="btn ghost" id="manual">+ Venda manual</button></p><div id="oList">
- ${orders.map(o=>`<div class="line"><div style="flex:1"><strong>${esc(o.code)}</strong>
- <div class="mut">${esc(o.customer_name||'')} · ${esc(o.type)} · ${esc(statusLabel(o.status))} · ${new Date(o.created_at).toLocaleString('pt-BR')}</div>
- Total sem frete: <strong>${o.total!=null||o.manual_total!=null?K.money(o.manual_total??o.total):'a confirmar (ref. varejo '+K.money(o.reference_total||0)+')'}</strong>
- ${(o.items||o.lines||[]).map(l=>`<div class="mut">${l.image_url?`<img src="${esc(l.image_url)}" alt="" style="width:28px;height:36px;object-fit:cover;vertical-align:middle"> `:''}${esc(l.title)} · ${esc(l.type||'')} · tam. ${esc(l.size)} · ${l.qty} × ${K.money(l.unit_price)}</div>`).join('')}
- </div><div>
- ${o.phone?`<a class="iconbtn" target="_blank" rel="noopener" href="https://wa.me/${esc(String(o.phone).replace(/\D/g,''))}">WhatsApp cliente</a>`:''}
- <button class="iconbtn" data-act="${esc(o.id)}">Gerenciar</button></div></div>`).join('')||'<p class="notice">Nenhum pedido ainda.</p>'}</div>
- <div id="oForm"></div>`;
- $('#oList').querySelectorAll('[data-act]').forEach(b=>b.onclick=()=>manageOrder(orders.find(o=>String(o.id)===b.dataset.act)));
+function renderOrders(){$('#tabOut').innerHTML=`<h1 class="page">Pedidos e vendas</h1>
+ <p class="sub">Pedidos do checkout e vendas manuais. Confirmar pagamento baixa o estoque uma vez só.</p>
+ <div class="rowbtns"><button class="btn ghost" id="csv">Exportar CSV</button><span class="sp"></span>
+ <button class="btn" id="manual">+ Registrar venda</button></div>
+ <div class="card"><div class="filters">
+ <div class="field full"><label>Buscar</label>
+ <input id="oSearch" type="search" placeholder="Código, cliente, telefone…" aria-label="Buscar pedido"></div>
+ <div class="field"><label>Status</label><select id="oStatusF"><option value="">Todos</option>
+ ${['aguardando_pagamento','aguardando_confirmacao_valor','pagamento_confirmado','enviado','entregue','cancelado']
+  .map(x=>`<option value="${x}">${statusLabel(x)}</option>`).join('')}</select></div>
+ <div class="field"><label>Tipo</label><select id="oTypeF"><option value="">Todos</option>
+ ${[...new Set(orders.map(o=>o.type).filter(Boolean))].map(t=>`<option>${esc(t)}</option>`).join('')}</select></div>
+ </div><p class="mut" id="oSummary"></p></div>
+ <div id="oList"></div><div id="oForm"></div>`;
+ const list=()=>{const q=K.norm($('#oSearch').value),st=$('#oStatusF').value,ty=$('#oTypeF').value;
+  const found=orders.filter(o=>(!q||K.norm([o.code,o.customer_name,o.phone].join(' ')).includes(q))
+   &&(!st||o.status===st)&&(!ty||o.type===ty));
+  const conf=found.filter(o=>['pagamento_confirmado','enviado','entregue'].includes(o.status))
+   .reduce((a,o)=>a+Number(o.manual_total??o.total??0),0);
+  $('#oSummary').textContent=found.length+' registros · '+K.money(conf)+' confirmados';
+  $('#oList').innerHTML=found.map(o=>`<div class="ocard"><h3>${esc(o.code)}</h3>
+  <div class="mut">${esc(o.customer_name||'')} · ${esc(o.type)} · ${esc(statusLabel(o.status))} · ${new Date(o.created_at).toLocaleString('pt-BR')}</div>
+  <div>Total sem frete: <strong>${o.total!=null||o.manual_total!=null?K.money(o.manual_total??o.total):'a confirmar (ref. varejo '+K.money(o.reference_total||0)+')'}</strong></div>
+  ${(o.items||o.lines||[]).map(l=>`<div class="mut">${l.image_url?`<img src="${esc(l.image_url)}" alt="" style="width:28px;height:36px;object-fit:cover;vertical-align:middle;border-radius:6px"> `:''}${esc(l.title)} · ${esc(l.type||'')} · tam. ${esc(l.size)} · ${l.qty} × ${K.money(l.unit_price)}</div>`).join('')}
+  <div class="pactions">
+  ${o.phone?`<a class="btn ghost small" target="_blank" rel="noopener" href="https://wa.me/${esc(String(o.phone).replace(/\D/g,''))}">WhatsApp cliente</a>`:''}
+  <button class="btn navy small" data-act="${esc(o.id)}">Gerenciar</button></div></div>`).join('')
+  ||`<div class="empty"><h3>Nenhum pedido ou venda ainda</h3>
+  <p class="mut">Quando um cliente fechar na loja, o pedido aparece aqui. Você também pode registrar uma venda manual.</p></div>`;
+  $('#oList').querySelectorAll('[data-act]').forEach(b=>b.onclick=()=>manageOrder(orders.find(o=>String(o.id)===b.dataset.act)));};
+ ['oSearch','oStatusF','oTypeF'].forEach(id=>$('#'+id).oninput=list);list();
  $('#csv').onclick=()=>{const rows=[['codigo','data','cliente','telefone','email','tipo','status','total_sem_frete'],
   ...orders.map(o=>[o.code,o.created_at,o.customer_name||'',o.phone||'',o.email||'',o.type,o.status,o.manual_total??o.total??''])];
   const csv=rows.map(r=>r.map(c=>'"'+String(c).replace(/"/g,'""').replace(/^([=+\-@])/,"'$1")+'"').join(';')).join('\n');
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv'}));
   a.download='amora-fut-pedidos.csv';a.click();};
- $('#manual').onclick=()=>{$('#oForm').innerHTML=`<h2>Venda manual</h2><form id="mf">
-  <div class="field"><label>Cliente <input name="name" required></label></div>
-  <div class="field"><label>Telefone <input name="phone" inputmode="tel"></label></div>
-  <div class="field"><label>Valor total sem frete (R$) <input name="total" inputmode="decimal" required></label></div>
-  <div class="field"><label>Data <input name="date" type="date" max="${new Date().toISOString().slice(0,10)}" required></label></div>
-  <div class="field"><label>Descrição <input name="desc" placeholder="Ex.: Fortaleza Torcedor M"></label></div>
-  <p class="err" id="mfErr"></p><button class="btn">Registrar venda manual (pagamento confirmado)</button></form>`;
+ $('#manual').onclick=()=>{$('#oForm').innerHTML=`<div class="card"><h2>Venda manual</h2><form id="mf">
+  <div class="field"><label>Cliente</label><input name="name" required></div>
+  <div class="field"><label>Telefone</label><input name="phone" inputmode="tel"></div>
+  <div class="field"><label>Valor total sem frete (R$)</label><input name="total" inputmode="decimal" required></div>
+  <div class="field"><label>Data</label><input name="date" type="date" max="${new Date().toISOString().slice(0,10)}" required></label></div>
+  <div class="field"><label>Descrição</label><input name="desc" placeholder="Ex.: Fortaleza Torcedor M"></div>
+  <p class="err" id="mfErr"></p><button class="btn">Registrar venda manual (pagamento confirmado)</button></form></div>`;
   $('#mf').onsubmit=async e=>{e.preventDefault();const f=new FormData(e.target);
    const total=K.parsePrice(f.get('total'));if(!(total>0))return $('#mfErr').textContent='Informe o valor.';
    if(f.get('date')>new Date().toISOString().slice(0,10))return $('#mfErr').textContent='Data futura não é permitida.';
@@ -156,19 +241,19 @@ function renderOrders(){$('#tabOut').innerHTML=`<h1>Pedidos / vendas</h1>
    if(C.demo){orders.unshift({id:'demo-'+Date.now(),...row});saveDemo();render();}
    else{try{await AmoraDB.rpc(token,'create_manual_sale',{payload:row});await loadAll();}
     catch(err){$('#mfErr').textContent=err.message;}}};};}
-function manageOrder(o){$('#oForm').innerHTML=`<h2>${esc(o.code)} — ${esc(statusLabel(o.status))}</h2>
+function manageOrder(o){$('#oForm').innerHTML=`<div class="card"><h2>${esc(o.code)} — ${esc(statusLabel(o.status))}</h2>
  ${o.status==='aguardando_confirmacao_valor'?`<form id="mt"><div class="notice warn">
  Atacado sem valor definido: salve o <strong>total final combinado no WhatsApp (sem frete)</strong> para liberar Pix e confirmação.
- <div class="field"><label>Total final (R$) <input name="manual_total" inputmode="decimal" required></label></div>
- <div class="field"><label>Detalhe do combinado (opcional) <input name="manual_note"></label></div>
+ <div class="field"><label>Total final (R$)</label><input name="manual_total" inputmode="decimal" required></div>
+ <div class="field"><label>Detalhe do combinado (opcional)</label><input name="manual_note"></div>
  <button class="btn">Salvar total final</button></div></form>`:''}
- <div class="field"><label>Status <select id="oStatus">
+ <div class="field"><label>Status</label><select id="oStatus">
  ${['aguardando_pagamento','pagamento_confirmado','enviado','entregue','cancelado']
-  .map(s=>`<option value="${s}" ${o.status===s?'selected':''}>${statusLabel(s)}</option>`).join('')}</select></label></div>
+  .map(s=>`<option value="${s}" ${o.status===s?'selected':''}>${statusLabel(s)}</option>`).join('')}</select></div>
  <p class="mut">Confirmar pagamento baixa o estoque uma única vez (transação no servidor em produção).</p>
  <p class="err" id="oErr"></p>
  <button class="btn" id="oSave">Salvar status</button>
- <p><button class="btn ghost" onclick="window.print()">Imprimir pedido</button></p>`;
+ <p><button class="btn ghost" onclick="window.print()">Imprimir pedido</button></p></div>`;
  const mt=$('#mt');if(mt)mt.onsubmit=async e=>{e.preventDefault();const f=new FormData(e.target);
   const v=K.parsePrice(f.get('manual_total'));if(!(v>0))return $('#oErr').textContent='Informe o total final.';
   if(C.demo){o.manual_total=v;o.manual_note=f.get('manual_note');o.status='aguardando_pagamento';saveDemo();render();}
@@ -184,20 +269,21 @@ function manageOrder(o){$('#oForm').innerHTML=`<h2>${esc(o.code)} — ${esc(stat
   else{try{await AmoraDB.rpc(token,'set_order_status',{p_order_id:o.id,p_status:s});await loadAll();}
    catch(err){$('#oErr').textContent=err.message;}}};}
 function renderPix(){const s=settings||{};
- $('#tabOut').innerHTML=`<h1>Pix da loja</h1>
- <p class="mut">A chave cadastrada aqui é a que aparece no checkout. Troque quando precisar; limpar desativa o Pix na tela. Teste sempre identificado como teste.</p>
- <form id="pixForm">
- <div class="field"><label>Chave Pix <input name="pix_key" value="${esc(s.pix_key||'')}" placeholder="Vazio = Pix a cadastrar"></label></div>
- <div class="field"><label>Favorecido (como no banco) <input name="pix_name" value="${esc(s.pix_name||'')}"></label></div>
- <div class="field"><label>Cidade <input name="pix_city" value="${esc(s.pix_city||'')}"></label></div>
- <p class="err" id="pixErr"></p><div id="pixPrev" class="notice"></div>
- <button class="btn" type="submit">Salvar Pix</button>
- <p><button class="btn ghost" type="button" id="pixClear">Limpar Pix (desativar)</button></p></form>`;
+ $('#tabOut').innerHTML=`<h1 class="page">Pix da loja</h1>
+ <p class="sub">A chave cadastrada aqui é a que aparece no checkout. Troque quando precisar; limpar desativa o Pix na tela. Teste sempre identificado como teste.</p>
+ <div class="card"><form id="pixForm">
+ <div class="field"><label>Chave Pix</label><input name="pix_key" value="${esc(s.pix_key||'')}" placeholder="Vazio = Pix a cadastrar"></div>
+ <div class="field"><label>Favorecido (como no banco)</label><input name="pix_name" value="${esc(s.pix_name||'')}"></div>
+ <div class="field"><label>Cidade</label><input name="pix_city" value="${esc(s.pix_city||'')}"></div>
+ <p class="err" id="pixErr"></p><div id="pixPrev" class="pixprev"></div>
+ <div class="rowbtns"><button class="btn" type="submit">Salvar Pix</button>
+ <button class="btn ghost" type="button" id="pixTest">Gerar teste</button>
+ <button class="btn ghost" type="button" id="pixClear">Limpar / desativar</button></div></form></div>`;
  const prev=()=>{const f=new FormData($('#pixForm'));
   const payload=K.pixPayload({key:f.get('pix_key'),name:f.get('pix_name'),city:f.get('pix_city'),amount:0.01,txid:'TESTE'});
-  $('#pixPrev').innerHTML=payload?`<strong>Prévia de TESTE (R$ 0,01 — não é cobrança real):</strong><br><code style="word-break:break-all">${esc(payload)}</code><br>Payload válido: ${K.validatePixPayload(payload)?'sim ✓':'não'}`
+  $('#pixPrev').innerHTML=payload?`<span class="lbl">Como o cliente vê</span><br><strong>Prévia de TESTE (R$ 0,01 — não é cobrança real):</strong><br><code style="word-break:break-all">${esc(payload)}</code><br>Payload válido: ${K.validatePixPayload(payload)?'sim ✓':'não'}`
    :'Preencha chave, favorecido e cidade para ver a prévia de teste.';};
- $('#pixForm').oninput=prev;prev();
+ $('#pixForm').oninput=prev;prev();$('#pixTest').onclick=prev;
  const save=async row=>{if(C.demo){settings={...settings,...row};saveDemo();}
   else await AmoraDB.adminUpsert(token,'store_settings',{id:1,...row});
   toast('Pix salvo ✓ O checkout passa a usar estes dados.');await loadAll();};
@@ -208,10 +294,10 @@ function renderPix(){const s=settings||{};
  $('#pixClear').onclick=async()=>{if(confirm('Limpar a chave Pix? O checkout volta a mostrar “a cadastrar”.'))
   await save({pix_key:'',pix_name:'',pix_city:''});};}
 function renderSettings(){const s=settings||{};
- $('#tabOut').innerHTML=`<h1>Ajustes da loja</h1><form id="setForm">
- <div class="field"><label>WhatsApp da loja (com DDI+DDD) <input name="whatsapp" value="${esc(s.whatsapp||C.whatsapp)}"></label></div>
- <div class="field"><label>Instagram <input name="instagram" value="${esc(s.instagram||C.instagram)}"></label></div>
- <button class="btn">Salvar ajustes</button></form>
+ $('#tabOut').innerHTML=`<h1 class="page">Configurações</h1><p class="sub">O básico da loja, sem formulário gigante.</p><div class="card"><form id="setForm">
+ <div class="field"><label>WhatsApp comercial (com DDI+DDD)</label><input name="whatsapp" value="${esc(s.whatsapp||C.whatsapp)}"></div>
+ <div class="field"><label>Instagram</label><input name="instagram" value="${esc(s.instagram||C.instagram)}"></div>
+ <button class="btn">Salvar configurações</button></form></div>
  <p class="notice">Preços de varejo/atacado e estoque ficam em Produtos. Pix fica na aba Pix.</p>`;
  $('#setForm').onsubmit=async e=>{e.preventDefault();const f=new FormData(e.target);
   const row={whatsapp:f.get('whatsapp').replace(/\D/g,''),instagram:f.get('instagram').trim()};
@@ -227,6 +313,6 @@ $('#loginForm').onsubmit=async e=>{e.preventDefault();
   token=r.access_token;sessionStorage.setItem('af_admin_token',token);await loadAll();}
  catch(err){$('#loginErr').textContent='Não foi possível entrar: '+err.message;}};
 (async()=>{if(C.demo){$('#demoBar').hidden=false;$('#login').innerHTML=
- '<h1>Demonstração local do painel</h1><p class="notice warn">Sem login e sem dados reais — só para testar neste aparelho.</p><button class="btn" id="demoGo">Entrar na demonstração</button>';
+ '<h1 class="page">Demonstração local do painel</h1><p class="notice warn">Sem login e sem dados reais — só para testar neste aparelho.</p><button class="btn" id="demoGo">Entrar na demonstração</button>';
  $('#demoGo').onclick=loadAll;return;}
  if(token){try{await loadAll();}catch(e){sessionStorage.removeItem('af_admin_token');token=null;}}})();
