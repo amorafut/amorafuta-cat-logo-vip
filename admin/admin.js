@@ -337,13 +337,18 @@ function renderSettings(){const s=settings||{};
 $('#tabs').querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{
  if(dirty&&!confirm('Há alterações não salvas. Sair mesmo assim?'))return;dirty=false;tab=b.dataset.tab;render();});
 window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();}});
+function saveSession(r){token=r.access_token;refreshToken=r.refresh_token||refreshToken;
+ sessionStorage.setItem('af_admin_token',token);
+ if(refreshToken)sessionStorage.setItem('af_admin_refresh',refreshToken);}
+AmoraDB.setRefresh(async()=>{if(!refreshToken)return null;
+ const r=await AmoraDB.refreshSession(refreshToken);saveSession(r);return token;});
 $('#logout').onclick=async()=>{if(token&&!C.demo)await AmoraDB.signOut(token).catch(()=>{});
- sessionStorage.removeItem('af_admin_token');location.reload();};
+ sessionStorage.removeItem('af_admin_token');sessionStorage.removeItem('af_admin_refresh');location.reload();};
 $('#loginForm').onsubmit=async e=>{e.preventDefault();
  try{const r=await AmoraDB.signIn($('#email').value.trim(),$('#password').value);
-  token=r.access_token;sessionStorage.setItem('af_admin_token',token);await loadAll();}
+  saveSession(r);await loadAll();}
  catch(err){$('#loginErr').textContent='Não foi possível entrar: '+err.message;}};
 (async()=>{if(C.demo){$('#demoBar').hidden=false;$('#login').innerHTML=
  '<h1 class="page">Demonstração local do painel</h1><p class="notice warn">Sem login e sem dados reais — só para testar neste aparelho.</p><button class="btn" id="demoGo">Entrar na demonstração</button>';
  $('#demoGo').onclick=loadAll;return;}
- if(token){try{await loadAll();}catch(e){sessionStorage.removeItem('af_admin_token');token=null;}}})();
+ if(token){try{await loadAll();}catch(e){sessionStorage.removeItem('af_admin_token');sessionStorage.removeItem('af_admin_refresh');token=null;}}})();

@@ -3,11 +3,23 @@
    escrita admin exige JWT do dono + RLS. */
 (function(g){'use strict';const C=g.AMORA_CONFIG;
  const H=extra=>Object.assign({apikey:C.supabasePublishableKey,'Content-Type':'application/json'},extra||{});
- async function req(path,opts){const r=await fetch(C.supabaseUrl+path,opts);
+ let refreshFn=null;
+ async function req(path,opts,retried){const r=await fetch(C.supabaseUrl+path,opts);
   const t=await r.text();let d=null;try{d=t?JSON.parse(t):null}catch(e){d=t}
-  if(!r.ok)throw new Error((d&&(d.message||d.msg||d.error_description))||('Erro '+r.status));return d;}
+  if(!r.ok){const msg=(d&&(d.message||d.msg||d.error_description))||('Erro '+r.status);
+   /* sessao vencida: renova uma vez e repete, sem perder o que foi digitado */
+   if(!retried&&refreshFn&&opts&&opts.headers&&opts.headers.Authorization&&
+      (r.status===401||/jwt expired/i.test(msg))){
+    const novo=await refreshFn().catch(()=>null);
+    if(novo)return req(path,Object.assign({},opts,
+     {headers:Object.assign({},opts.headers,{Authorization:'Bearer '+novo})}),true);}
+   throw new Error(/jwt expired/i.test(msg)?'Sua sessão venceu. Toque em Sair e entre de novo — o que você digitou continua na tela.':msg);}
+  return d;}
  const authH=tok=>H({Authorization:'Bearer '+tok});
  g.AmoraDB={
+  setRefresh(fn){refreshFn=fn;},
+  async refreshSession(refreshToken){return req('/auth/v1/token?grant_type=refresh_token',
+   {method:'POST',headers:H(),body:JSON.stringify({refresh_token:refreshToken})},true);},
   async publicProducts(){return req('/rest/v1/public_products?select=*&order=featured.desc,club.asc',{headers:H()});},
   async publicSettings(){const r=await req('/rest/v1/public_store_settings?select=*',{headers:H()});return r&&r[0]||null;},
   async createOrder(payload){return req('/rest/v1/rpc/create_order',{method:'POST',headers:H(),body:JSON.stringify({payload})});},
