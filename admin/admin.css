@@ -107,3 +107,5 @@ legend{font-weight:800;color:var(--navy);padding:0 6px}
 }
 @media(min-width:900px){.grid2{grid-template-columns:repeat(4,1fr)}.stat.hero{grid-column:span 2}}
 @media print{header.top,nav.tabs,.noprint{display:none!important}body{background:#fff}}
+
+.photoslot{border:1px solid var(--line);border-radius:14px;padding:14px;background:#fff}

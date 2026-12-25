@@ -9,6 +9,15 @@ let token=sessionStorage.getItem('af_admin_token')||null,products=[],orders=[],s
 function toast(m){const t=$('#toast');t.textContent=m;t.style.display='block';setTimeout(()=>t.style.display='none',2600);}
 const firstImage=imgs=>{const x=Array.isArray(imgs)?imgs[0]:null;
  return typeof x==='string'?x:(x&&(x.url||x.src||x.image_url||x.href)||'');};
+const SUPPLIERS=['Nike','Adidas','Puma','New Balance','Umbro','Mizuno','Kappa','Fila','Penalty','Topper','Olympikus','Macron','Joma','Lotto','Volt Sport','Reebok','Under Armour','Castore','Hummel','Erreà','Outro'];
+const CATEGORIES=['Brasileiras','Internacionais','Seleções'];
+const imgUrl=x=>typeof x==='string'?x:(x&&(x.url||x.src||x.image_url||x.href)||'');
+/* Até 3 fotos: principal (image_url) primeiro, depois images, sem repetir. */
+const imageList=p=>{const out=[];const push=u=>{if(u&&!out.includes(u)&&out.length<3)out.push(u);};
+ push(p&&p.image_url);(Array.isArray(p&&p.images)?p.images:[]).forEach(x=>push(imgUrl(x)));return out;};
+const optionsHtml=(list,current,emptyLabel)=>{const extra=current&&!list.includes(current)?[current]:[];
+ return (emptyLabel?`<option value="">${emptyLabel}</option>`:'')+
+ [...extra,...list].map(v=>`<option value="${esc(v)}" ${v===current?'selected':''}>${esc(v)}</option>`).join('');};
 const newProductId=()=>'af-'+(crypto.randomUUID?crypto.randomUUID()
  :Date.now().toString(36)+Math.random().toString(36).slice(2,10));
 const maskPix=k=>!k?'não cadastrada':(k.length<=6?'•••':k.slice(0,3)+'•••'+k.slice(-3));
@@ -24,7 +33,7 @@ async function loadAll(){
   products=rows.map(r=>({...r,club:r.club||r.team||'',title:r.title||r.name||'',
    type:r.type||r.version||'Torcedor',
    wholesale_price:r.wholesale_defined_price??null,
-   image_url:r.image_url||firstImage(r.images)}));
+   image_url:r.image_url||firstImage(r.images),images:imageList(r)}));
   const s=await AmoraDB.adminList(token,'store_settings','&limit=1');settings=s[0]||{id:1};}
  $('#login').hidden=true;$('#panel').hidden=false;$('#tabs').hidden=false;$('#logout').hidden=false;render();}
 function saveDemo(){if(!C.demo)return;localStorage.setItem('af_demo_products',JSON.stringify(products));
@@ -33,9 +42,9 @@ function saveDemo(){if(!C.demo)return;localStorage.setItem('af_demo_products',JS
 function render(){$('#tabs').querySelectorAll('[data-tab]').forEach(b=>
   b.classList.toggle('active',b.dataset.tab===tab));
  ({dash:renderDash,products:renderProducts,orders:renderOrders,pix:renderPix,settings:renderSettings}[tab])();}
-const stockTotal=p=>K.SIZES.reduce((a,sz)=>a+((p.stock||{})[sz]||0),0);
-const stockSummary=p=>K.SIZES.filter(sz=>((p.stock||{})[sz]||0)>0)
- .map(sz=>sz+': '+(p.stock||{})[sz]).join(' · ')||'sem estoque';
+const stockTotal=p=>K.SIZES.reduce((a,sz)=>a+K.stockOf(p,sz),0);
+const stockSummary=p=>K.SIZES.filter(sz=>K.stockOf(p,sz)>0)
+ .map(sz=>sz+': '+K.stockOf(p,sz)).join(' · ')||'sem estoque';
 const goTab=t=>{tab=t;render();};
 function renderDash(){const d=K.dashboard(orders);
  const today=new Date().toDateString();
@@ -120,21 +129,27 @@ function renderProducts(){const cats=[...new Set(products.map(p=>p.category).fil
    catch(err){toast('Não consegui excluir: '+err.message);}});};
  ['pSearch','pStatus','pType','pCat'].forEach(id=>$('#'+id).oninput=list);list();
  $('#newP').onclick=()=>editProduct({id:'',sku:K.nextSku(products),club:'',title:'',season:'',supplier:'',
-  category:'Clubes',type:'Torcedor',retail_price:95,wholesale_price:null,featured:false,published:false,
-  image_url:'',description:'',stock:{P:0,M:0,G:0,GG:0,'3G':0}});}
-function editProduct(p){dirty=false;const st=p.stock||{};
+  category:'Brasileiras',type:'Torcedor',retail_price:95,wholesale_price:null,featured:false,published:false,
+  image_url:'',images:[],description:'',stock:{P:0,M:0,G:0,GG:0,'2XL':0,'3XL':0}});}
+function editProduct(p){dirty=false;const st=K.normalizeStock(p.stock);const photos=imageList(p);
  $('#pForm').innerHTML=`<div class="card"><h2>${p.id?'Editar':'Novo produto'} — ${esc(p.sku)}</h2><form id="pf">
  <div class="field"><label>SKU (preenchido automaticamente)</label>
  <input name="sku" value="${esc(p.sku)}" readonly>
  <span class="mut">${p.id?'Código desta peça.':'É o próximo número depois da última peça. Se cancelar sem salvar, esse número não é gasto e volta no próximo cadastro.'}</span></div>
- <div class="field"><label>Foto da camisa</label>
- <input type="file" id="photoFile" accept="image/*">
- <p class="mut" id="photoMsg">Toque para escolher a foto do celular (1080×1350). Ela sobe sozinha.</p>
- <label>Endereço da foto (preenche sozinho ao enviar) <input name="image_url" value="${esc(p.image_url||'')}"></label>
- <div id="prev">${p.image_url?`<img class="zoom" src="${esc(p.image_url)}" alt="Prévia">`:''}</div></div>
- ${[['club','Clube',p.club],['title','Título',p.title],['season','Temporada',p.season||''],
-   ['supplier','Fornecedor',p.supplier||''],['category','Categoria',p.category||'Clubes']]
+ ${[1,2,3].map(i=>`<div class="field photoslot"><label>Foto ${i}${i===1?' (principal)':''}</label>
+ <input type="file" id="photoFile${i}" accept="image/*">
+ <p class="mut" id="photoMsg${i}">Toque para escolher a foto do celular (1080×1350). Ela sobe sozinha.</p>
+ <label>Endereço da foto ${i} (preenche sozinho ao enviar) <input name="image_${i}" value="${esc(photos[i-1]||'')}"></label>
+ <div id="prev${i}">${photos[i-1]?`<img class="zoom" src="${esc(photos[i-1])}" alt="Prévia da foto ${i}">`:''}</div>
+ ${i>1?`<p><button class="btn ghost small" type="button" id="removePhoto${i}">Remover foto ${i}</button></p>`:''}</div>`).join('')}
+ ${[['club','Clube',p.club],['title','Título',p.title],['season','Temporada',p.season||'']]
    .map(([n,l,v])=>`<div class="field"><label>${l}</label><input name="${n}" value="${esc(v)}"></div>`).join('')}
+ <div class="field"><label>Fornecedor</label><select name="supplier" id="psupplier">
+ ${optionsHtml(SUPPLIERS,p.supplier||'','Selecione')}</select>
+ <div id="supplierOtherWrap" ${p.supplier==='Outro'?'':'hidden'}><label>Qual fornecedor?</label>
+ <input name="supplier_other" value=""></div></div>
+ <div class="field"><label>Categoria</label><select name="category" id="pcategory">
+ ${optionsHtml(CATEGORIES,p.category||'Brasileiras')}</select></div>
  <div class="field"><label>Tipo / versão</label><select name="type" id="ptype">
  ${['Torcedor','Jogador','Retrô','Kit treino','Kit infantil'].map(t=>`<option ${p.type===t?'selected':''}>${t}</option>`).join('')}</select></div>
  <div class="field"><label>Varejo (R$)</label><input name="retail_price" inputmode="decimal" value="${p.retail_price??''}">
@@ -151,17 +166,21 @@ function editProduct(p){dirty=false;const st=p.stock||{};
  ${p.id?'<p><button class="btn danger" type="button" id="delP">Excluir produto</button></p>':''}</form></div>`;
  $('#pForm').scrollIntoView({behavior:'smooth'});
  const form=$('#pf');form.oninput=()=>dirty=true;
- form.image_url.oninput=e=>{$('#prev').innerHTML=e.target.value?`<img class="zoom" src="${esc(e.target.value)}" alt="Prévia">`:'';};
- const pf=$('#photoFile');if(pf)pf.onchange=async()=>{const file=pf.files&&pf.files[0];if(!file)return;
-  const msg=$('#photoMsg');msg.textContent='Enviando foto…';
-  try{if(C.demo)throw new Error('Envio de foto só no painel real, fora da demonstração.');
-   const ext=(file.name.split('.').pop()||'jpg').toLowerCase().replace(/[^a-z0-9]/g,'')||'jpg';
-   const path=(p.sku||'produto').toLowerCase()+'-'+Date.now()+'.'+ext;
-   const url=await AmoraDB.uploadPhoto(token,file,path);
-   form.image_url.value=url;dirty=true;
-   $('#prev').innerHTML=`<img class="zoom" src="${esc(url)}" alt="Prévia">`;
-   msg.textContent='Foto enviada ✓ Agora é só salvar o produto.';
-  }catch(err){msg.textContent='Não consegui enviar: '+err.message;}};
+ [1,2,3].forEach(i=>{const input=form['image_'+i],prev=$('#prev'+i),msg=$('#photoMsg'+i);
+  input.oninput=e=>{prev.innerHTML=e.target.value?`<img class="zoom" src="${esc(e.target.value)}" alt="Prévia da foto ${i}">`:'';};
+  const rm=$('#removePhoto'+i);if(rm)rm.onclick=()=>{input.value='';prev.innerHTML='';dirty=true;
+   msg.textContent='Foto '+i+' removida. Salve o produto para valer.';};
+  const pf=$('#photoFile'+i);pf.onchange=async()=>{const file=pf.files&&pf.files[0];if(!file)return;
+   msg.textContent='Enviando foto '+i+'…';
+   try{if(C.demo)throw new Error('Envio de foto só no painel real, fora da demonstração.');
+    const ext=(file.name.split('.').pop()||'jpg').toLowerCase().replace(/[^a-z0-9]/g,'')||'jpg';
+    const path=(p.sku||'produto').toLowerCase()+'-'+i+'-'+Date.now()+'.'+ext;
+    const url=await AmoraDB.uploadPhoto(token,file,path);
+    input.value=url;dirty=true;
+    prev.innerHTML=`<img class="zoom" src="${esc(url)}" alt="Prévia da foto ${i}">`;
+    msg.textContent='Foto '+i+' enviada ✓ Agora é só salvar o produto.';
+   }catch(err){msg.textContent='Não consegui enviar: '+err.message;}};});
+ $('#psupplier').onchange=e=>{$('#supplierOtherWrap').hidden=e.target.value!=='Outro';};
  $('#ptype').onchange=e=>{const sug=K.RETAIL_SUGGESTION[e.target.value];
   if(sug&&confirm('Usar varejo sugerido de '+K.money(sug)+' para '+e.target.value+'?'))form.retail_price.value=sug;};
  $('#cancelP').onclick=()=>{dirty=false;$('#pForm').innerHTML='';toast('Cadastro cancelado — o SKU '+p.sku+' continua livre.');};
@@ -170,10 +189,13 @@ function editProduct(p){dirty=false;const st=p.stock||{};
   else await AmoraDB.adminDelete(token,'amora_products','id=eq.'+encodeURIComponent(p.id));
   dirty=false;toast('Produto excluído.');await loadAll();};
  form.onsubmit=async e=>{e.preventDefault();const f=new FormData(form);
+  const images=[1,2,3].map(i=>(f.get('image_'+i)||'').trim()).filter(Boolean);
   const row={sku:p.sku,club:f.get('club').trim(),title:f.get('title').trim()||f.get('club').trim(),
-   season:f.get('season').trim(),supplier:f.get('supplier').trim(),category:f.get('category').trim(),
+   season:f.get('season').trim(),
+   supplier:f.get('supplier')==='Outro'?(f.get('supplier_other')||'').trim():f.get('supplier'),
+   category:f.get('category'),
    type:f.get('type'),retail_price:K.parsePrice(f.get('retail_price')),
-   wholesale_price:K.parsePrice(f.get('wholesale_price')),image_url:f.get('image_url').trim(),
+   wholesale_price:K.parsePrice(f.get('wholesale_price')),image_url:images[0]||'',images,
    description:f.get('description').trim(),featured:!!f.get('featured'),published:!!f.get('published'),
    stock:Object.fromEntries(K.SIZES.map(s=>[s,Math.max(0,parseInt(f.get('stock_'+s))||0)]))};
   const errs=K.validateProduct(row);if(errs.length)return $('#pfErr').textContent=errs.join(' ');
@@ -182,7 +204,7 @@ function editProduct(p){dirty=false;const st=p.stock||{};
    else{const dbRow={sku:row.sku,club:row.club,title:row.title,season:row.season,
      supplier:row.supplier,category:row.category,type:row.type,
      retail_price:row.retail_price,wholesale_defined_price:row.wholesale_price,
-     image_url:row.image_url,images:row.image_url?[row.image_url]:[],
+     image_url:row.image_url,images:row.images,
      description:row.description,featured:row.featured,published:row.published,stock:row.stock,
      name:row.title,team:row.club,version:row.type,price:row.retail_price,
      updated_at:new Date().toISOString()};
@@ -272,7 +294,8 @@ function manageOrder(o){$('#oForm').innerHTML=`<div class="card"><h2>${esc(o.cod
    return $('#oErr').textContent='Salve primeiro o total final combinado.';
   if(C.demo){if(s==='pagamento_confirmado'&&!o.stock_deducted){o.stock_deducted=true;
     for(const l of(o.items||o.lines||[])){const p=products.find(x=>x.id===l.product_id);
-     if(p&&p.stock)p.stock[l.size]=Math.max(0,(p.stock[l.size]||0)-l.qty);}}
+     if(p){p.stock=K.normalizeStock(p.stock);const sz=l.size==='3G'?'3XL':l.size;
+      if(sz in p.stock)p.stock[sz]=Math.max(0,p.stock[sz]-l.qty);}}}
    o.status=s;saveDemo();render();}
   else{try{await AmoraDB.rpc(token,'set_order_status',{p_order_id:o.id,p_status:s});await loadAll();}
    catch(err){$('#oErr').textContent=err.message;}}};}

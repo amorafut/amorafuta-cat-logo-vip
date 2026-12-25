@@ -10,13 +10,17 @@ function toast(m){const t=$('#toast');t.textContent=m;t.style.display='block';
  clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.style.display='none',2600);}
 function saveCart(){localStorage.setItem('af_cart',JSON.stringify(cart));
  $('#cartCount').textContent=cart.reduce((a,i)=>a+i.qty,0);}
+const imgUrl=x=>typeof x==='string'?x:(x&&(x.url||x.src||x.image_url||x.href)||'');
+/* Até 3 fotos: principal (image_url) primeiro, depois images, sem repetir. */
+const photosOf=p=>{const out=[];const push=u=>{if(u&&!out.includes(u)&&out.length<3)out.push(u);};
+ push(p&&p.image_url);(Array.isArray(p&&p.images)?p.images:[]).forEach(x=>push(imgUrl(x)));return out;};
 const img=(p,cls)=>p.image_url?`<img class="${cls||''}" src="${esc(p.image_url)}" alt="Camisa ${esc(p.title)}" loading="lazy" onerror="this.outerHTML='<div class=\\'ph ${cls||''}\\' aria-hidden=true>👕</div>'">`
  :`<div class="ph ${cls||''}" aria-hidden="true">👕</div>`;
 function wLine(p){return p.wholesale_price!=null&&Number(p.wholesale_price)>0
  ?`<div class="wprice">Atacado a partir de 6 peças: ${K.money(p.wholesale_price)} por peça</div>`
  :`<div class="wprice">Atacado a partir de 6 peças — consulte no WhatsApp</div>`;}
-const isOut=p=>p.sold_out===true||K.SIZES.every(sz=>((p.stock||{})[sz]||0)<=0);
-function card(p){const sizes=K.SIZES.map(sz=>{const st=(p.stock||{})[sz]||0;
+const isOut=p=>p.sold_out===true||K.SIZES.every(sz=>K.stockOf(p,sz)<=0);
+function card(p){const sizes=K.SIZES.map(sz=>{const st=K.stockOf(p,sz);
   return `<button data-csize="${esc(p.id)}|${sz}" aria-pressed="false" ${st<=0?'disabled':''}>${sz}</button>`}).join('');
  const fav=favs.includes(p.id);
  return `<article class="card${isOut(p)?' esgotada':''}">
@@ -92,7 +96,7 @@ function filtered(){let l=products.filter(p=>p.published!==false&&!isOut(p));con
  if(f.club)l=l.filter(p=>p.club===f.club);if(f.type)l=l.filter(p=>p.type===f.type);
  if(f.category)l=l.filter(p=>p.category===f.category);if(f.featured)l=l.filter(p=>p.featured);
  if(f.q){const q=K.norm(f.q);l=l.filter(p=>K.norm([p.club,p.title,p.type,p.season,p.sku].join(' ')).includes(q));}
- if(f.size)l=l.filter(p=>(p.stock||{})[f.size]>0);
+ if(f.size)l=l.filter(p=>K.stockOf(p,f.size)>0);
  if(f.sort==='menor')l.sort((a,b)=>a.retail_price-b.retail_price);
  if(f.sort==='maior')l.sort((a,b)=>b.retail_price-a.retail_price);
  if(f.sort==='nome')l.sort((a,b)=>a.title.localeCompare(b.title));return l;}
@@ -110,22 +114,27 @@ function renderCatalog(){const clubs=[...new Set(products.map(p=>p.club))];
  bindCards($('#app'));
  const upd=()=>{view={...view,club:$('#fClub').value||undefined,type:$('#fType').value||undefined,size:$('#fSize').value||undefined,sort:$('#fSort').value||undefined};render();};
  ['fClub','fType','fSize','fSort'].forEach(id=>$('#'+id).onchange=upd);}
-function openDetail(id){const p=products.find(x=>x.id===id);if(!p)return;
+function openDetail(id){const p=products.find(x=>x.id===id);if(!p)return;const photos=photosOf(p);
  recent=[id,...recent.filter(x=>x!==id)].slice(0,8);localStorage.setItem('af_recent',JSON.stringify(recent));
  let size=null;const d=$('#detail');
  d.innerHTML=`<button class="iconbtn" id="dClose" aria-label="Fechar">✕ Fechar</button>
  <h2>${esc(p.title)}</h2><p class="mut">${esc(p.club)} · ${esc(p.type)}${p.season?' · '+esc(p.season):''}${p.supplier?' · '+esc(p.supplier):''} · ${esc(p.sku||'')}</p>
- ${p.image_url?`<img class="zoom" id="dImg" src="${esc(p.image_url)}" alt="Camisa ${esc(p.title)} — toque para ampliar">`:'<div class="ph zoom">👕</div>'}
+ ${photos.length?`<img class="zoom" id="dImg" src="${esc(photos[0])}" alt="Camisa ${esc(p.title)} — toque para ampliar">`:'<div class="ph zoom">👕</div>'}
+ ${photos.length>1?`<div class="thumbs" role="group" aria-label="Fotos da camisa">${photos.map((u,i)=>
+  `<button type="button" data-thumb="${i}" aria-pressed="${i===0}" aria-label="Ver foto ${i+1} de ${photos.length}"><img src="${esc(u)}" alt="" loading="lazy"></button>`).join('')}</div>`:''}
  <div class="price">${K.money(p.retail_price)}</div>${wLine(p)}
  ${p.description?`<p>${esc(p.description)}</p>`:''}
  <h3>Escolha o tamanho (obrigatório)</h3><div class="sizes" role="group" aria-label="Tamanhos">
- ${K.SIZES.map(s=>{const st=(p.stock||{})[s]||0;return `<button data-size="${s}" aria-pressed="false" ${st<=0?'disabled':''}>${s}${st<=0?' (esgotado)':''}</button>`}).join('')}</div>
+ ${K.SIZES.map(s=>{const st=K.stockOf(p,s);return `<button data-size="${s}" aria-pressed="false" ${st<=0?'disabled':''}>${s}${st<=0?' (esgotado)':''}</button>`}).join('')}</div>
  <p class="mut">Guia de tamanhos: confira as medidas com a loja no WhatsApp antes de fechar, se tiver dúvida. Não publicamos medidas não conferidas.</p>
  <p class="err" id="dErr"></p>
  <button class="btn" id="dAdd">Adicionar à sacola</button>
  <p><button class="btn ghost" id="dShare">Compartilhar camisa</button></p>`;
  d.showModal();$('#dClose').onclick=()=>d.close();
  const im=$('#dImg');if(im)im.onclick=()=>{im.style.maxHeight=im.style.maxHeight==='90vh'?'60vh':'90vh';};
+ d.querySelectorAll('[data-thumb]').forEach(b=>b.onclick=()=>{if(!im)return;
+  im.src=photos[+b.dataset.thumb];
+  d.querySelectorAll('[data-thumb]').forEach(x=>x.setAttribute('aria-pressed',x===b?'true':'false'));});
  d.querySelectorAll('[data-size]').forEach(b=>b.onclick=()=>{size=b.dataset.size;
   d.querySelectorAll('[data-size]').forEach(x=>x.setAttribute('aria-pressed',x===b?'true':'false'));});
  $('#dShare').onclick=async()=>{const data={title:p.title,text:`${p.title} — ${K.money(p.retail_price)} na Amora Fut`,url:location.href};
@@ -248,7 +257,7 @@ function renderTrack(){$('#app').innerHTML=`<h1>Acompanhar pedido</h1>
   }catch(err){$('#trErr').textContent=err.message;}};}
 function renderHelp(){$('#app').innerHTML=`<h1>Ajuda</h1>
  <h2>Atacado</h2><p>A partir de 6 peças, podendo misturar modelos, times, tamanhos e versões. O valor varia por modelo: quando definido pela loja, aparece na camisa; quando não, consulte no WhatsApp e o Pix só libera após a confirmação do total.</p>
- <h2>Tamanhos</h2><p>P, M, G, GG e 3G conforme estoque de cada modelo. Sem medidas conferidas publicadas — tire a dúvida no WhatsApp antes de fechar.</p>
+ <h2>Tamanhos</h2><p>P, M, G, GG, 2XL e 3XL conforme estoque de cada modelo. Sem medidas conferidas publicadas — tire a dúvida no WhatsApp antes de fechar.</p>
  <h2>Entrega e frete</h2><p>Frete e entrega/retirada são combinados no WhatsApp após o pedido. O total do site não inclui frete. Não prometemos prazo sem confirmar com você.</p>
  <h2>Pagamento</h2><p>Pix na tela do pedido, quando a loja tiver cadastrado a chave no painel. Confira favorecido e valor no app do banco.</p>
  <h2>Trocas</h2><p>Fale no WhatsApp da loja para combinar; não há regra automática publicada aqui.</p>

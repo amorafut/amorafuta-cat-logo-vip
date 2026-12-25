@@ -1,6 +1,11 @@
 /* Amora Fut — regras puras (loja, painel e testes Node). Sem segredos. */
 (function(g){'use strict';
-const SIZES=['P','M','G','GG','3G'];
+const SIZES=['P','M','G','GG','2XL','3XL'];
+/* Legado: estoque gravado como "3G" é lido como 3XL (soma se os dois existirem);
+   ao salvar, grava só a grade nova. Pedido antigo com 3G continua exibindo. */
+function normalizeStock(stock){const out={};for(const s of SIZES)out[s]=Math.max(0,parseInt((stock||{})[s])||0);
+ out['3XL']+=Math.max(0,parseInt((stock||{})['3G'])||0);return out;}
+const stockOf=(p,size)=>normalizeStock(p&&p.stock)[size==='3G'?'3XL':size]||0;
 const RETAIL_SUGGESTION={'Torcedor':95,'Jogador':115,'Retrô':140};
 const norm=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
 function parsePrice(v){if(v===null||v===undefined||v==='')return null;if(typeof v==='number')return isFinite(v)?Math.round(v*100)/100:null;
@@ -59,5 +64,5 @@ function dashboard(orders){const seen=new Set();let revenue=0,count=0,pending=0;
  return{revenue:Math.round(revenue*100)/100,confirmed_orders:count,pending_orders:pending};}
 function nextSku(products){let max=0;for(const p of products){const m=/^AF-(\d+)$/.exec(p.sku||'');if(m)max=Math.max(max,+m[1]);}
  return 'AF-'+String(max+1).padStart(4,'0');}
-const api={SIZES,RETAIL_SUGGESTION,norm,parsePrice,money,validatePhoneBR,validateProduct,priceCart,pixPayload,validatePixPayload,crc16,idempotencyKey,dashboard,nextSku};
+const api={SIZES,normalizeStock,stockOf,RETAIL_SUGGESTION,norm,parsePrice,money,validatePhoneBR,validateProduct,priceCart,pixPayload,validatePixPayload,crc16,idempotencyKey,dashboard,nextSku};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;g.AmoraCore=api;})(typeof window!=='undefined'?window:globalThis);
