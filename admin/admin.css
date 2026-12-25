@@ -147,3 +147,5 @@ legend{font-weight:800;color:var(--navy);padding:0 6px}
  #printArea{display:flex!important;flex-wrap:wrap;gap:3mm;align-content:flex-start}
  #printArea .label{border-color:#ddd}
 }
+
+.label,.label *{-webkit-print-color-adjust:exact;print-color-adjust:exact}

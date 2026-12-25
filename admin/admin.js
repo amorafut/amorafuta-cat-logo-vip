@@ -87,15 +87,14 @@ function barcodeSvg(code){const bits=K.code128Modules(code),quiet=10;
 /* Etiqueta premium Amora Fut: faixa preta/magenta, código grande sobre
    branco (leitura primeiro), tamanho em destaque. */
 function labelHtml(l,wMm,hMm){const code=K.labelCode(l.sku,l.size);
- const linha2=[l.title,l.season].filter(Boolean).join(' · ');
+ const linhaTitulo=[l.title||l.club,l.season].filter(Boolean).join(' ');
  return `<div class="label" style="width:${wMm}mm;height:${hMm}mm">
   <div class="label-top"><span class="label-af">AF</span><span class="label-brand">AMORA FUT</span>
   <span class="label-size">${esc(l.size)}</span></div>
   ${barcodeSvg(code)}
   <div class="label-code">${esc(code)}</div>
-  <div class="label-club">Camisa ${esc(l.club||l.title||'')}</div>
-  <div class="label-foot"><span class="label-sub">${esc(linha2)}${l.type?' · '+esc(l.type):''}</span>
-  <span class="label-tam">Tamanho: <strong>${esc(l.size)}</strong></span></div></div>`;}
+  <div class="label-club">${esc(linhaTitulo)}</div>
+  <div class="label-foot"><span class="label-sub">${esc(l.type||'')}</span></div></div>`;}
 function printLabels(lines){const labels=K.expandLabels(lines);
  if(!labels.length){toast('Selecione ao menos uma etiqueta.');return;}
  const wMm=Math.min(100,Math.max(30,parseFloat(localStorage.getItem('af_label_w'))||50));
