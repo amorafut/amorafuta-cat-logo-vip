@@ -64,5 +64,47 @@ function dashboard(orders){const seen=new Set();let revenue=0,count=0,pending=0;
  return{revenue:Math.round(revenue*100)/100,confirmed_orders:count,pending_orders:pending};}
 function nextSku(products){let max=0;for(const p of products){const m=/^AF-(\d+)$/.exec(p.sku||'');if(m)max=Math.max(max,+m[1]);}
  return 'AF-'+String(max+1).padStart(4,'0');}
-const api={SIZES,normalizeStock,stockOf,RETAIL_SUGGESTION,norm,parsePrice,money,validatePhoneBR,validateProduct,priceCart,pixPayload,validatePixPayload,crc16,idempotencyKey,dashboard,nextSku};
+/* ---- Etiquetas: código item+tamanho, Code 128 local, entradas de estoque ---- */
+const labelCode=(sku,size)=>String(sku||'').trim().toUpperCase()+'-'+String(size==='3G'?'3XL':size||'').trim().toUpperCase();
+/* Só adições positivas por tamanho (legado 3G conta como 3XL nos dois lados). */
+function stockAdditions(prevStock,newStock){const a=normalizeStock(prevStock),b=normalizeStock(newStock);
+ return SIZES.filter(s=>b[s]>a[s]).map(s=>({size:s,qty:b[s]-a[s]}));}
+/* Code 128 conjunto B (ASCII 32..126): larguras barra/espaço de cada valor 0..106.
+   Tabela padrão ISO/IEC 15417; último valor (106) é o stop, com barra final. */
+const CODE128_PATTERNS=('212222 222122 222221 121223 121322 131222 122213 122312 132212 221213 '+
+'221312 231212 112232 122132 122231 113222 123122 123221 223211 221132 221231 213212 223112 312131 '+
+'311222 321122 321221 312212 322112 322211 212123 212321 232121 111323 131123 131321 112313 132113 '+
+'132311 211313 231113 231311 112133 112331 132131 113123 113321 133121 313121 211331 231131 213113 '+
+'213311 213131 311123 311321 331121 312113 312311 332111 314111 221411 431111 111224 111422 121124 '+
+'121421 141122 141221 112214 112412 122114 122411 142112 142211 241211 221114 413111 241112 134111 '+
+'111242 121142 121241 114212 124112 124211 411212 421112 421211 212141 214121 412121 111143 111341 '+
+'131141 114113 114311 411113 411311 113141 114131 311141 411131 211412 211214 211232 2331112').split(' ');
+/* Valores: start B (104), dados, checksum mod 103, stop (106). */
+function code128Values(text){const s=String(text||'');const vals=[104];
+ for(const ch of s){const c=ch.charCodeAt(0);if(c<32||c>126)throw new Error('Código com caractere fora do Code 128 B: '+ch);
+  vals.push(c-32);}
+ let sum=104;for(let i=1;i<vals.length;i++)sum+=vals[i]*i;
+ vals.push(sum%103);vals.push(106);return vals;}
+/* Módulos 1=barra,0=espaço (sem zonas de silêncio; quem desenha acrescenta). */
+function code128Modules(text){let bits='';
+ for(const v of code128Values(text)){const p=CODE128_PATTERNS[v];
+  for(let i=0;i<p.length;i++)bits+=(i%2?'0':'1').repeat(+p[i]);}
+ return bits;}
+/* Expande linhas {qty,...} em uma etiqueta por peça. */
+function expandLabels(lines){const out=[];
+ for(const l of lines||[])for(let i=0;i<(parseInt(l.qty)||0);i++)out.push({...l,qty:1});
+ return out;}
+const normLabelCode=s=>String(s||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+/* Conferência da separação: casa o código lido com item do pedido (SKU+tamanho),
+   respeitando a quantidade; checked = {indiceDoItem: qtdConferida}. */
+function checkScan(items,code,checked){const alvo=normLabelCode(code);
+ if(!alvo)return{ok:false,reason:'vazio'};
+ const list=items||[];let achou=false;
+ for(let i=0;i<list.length;i++){const l=list[i];
+  if(!l.sku||normLabelCode(labelCode(l.sku,l.size))!==alvo)continue;
+  achou=true;
+  if(((checked||{})[i]||0)<(l.qty||1))return{ok:true,index:i,item:l,
+   done:((checked||{})[i]||0)+1>=(l.qty||1)};}
+ return{ok:false,reason:achou?'ja-conferido':'fora-do-pedido'};}
+const api={SIZES,normalizeStock,stockOf,RETAIL_SUGGESTION,norm,parsePrice,money,validatePhoneBR,validateProduct,priceCart,pixPayload,validatePixPayload,crc16,idempotencyKey,dashboard,nextSku,labelCode,stockAdditions,CODE128_PATTERNS,code128Values,code128Modules,expandLabels,normLabelCode,checkScan};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;g.AmoraCore=api;})(typeof window!=='undefined'?window:globalThis);

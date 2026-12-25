@@ -40,9 +40,139 @@ async function loadAll(){
 function saveDemo(){if(!C.demo)return;localStorage.setItem('af_demo_products',JSON.stringify(products));
  localStorage.setItem('af_demo_orders',JSON.stringify(orders));
  localStorage.setItem('af_demo_settings',JSON.stringify(settings));}
+/* ---- Etiquetas: entradas de estoque, emissão e conferência ---- */
+let stockEntries=[],entriesNote='',labelFilter='7d',checkedByOrder={};
+const QUEUE_KEY='af_label_queue',DEMO_ENTRIES_KEY='af_demo_stock_entries';
+const readQueue=()=>{try{return JSON.parse(localStorage.getItem(QUEUE_KEY)||'[]');}catch(e){return[];}};
+const writeQueue=q=>localStorage.setItem(QUEUE_KEY,JSON.stringify(q));
+/* Grava as adições de um salvamento. Nunca quebra o salvamento do produto:
+   sem a tabela (SQL 004 ainda não rodado) a entrada fica em fila neste
+   aparelho e a aba Etiquetas avisa + tenta sincronizar depois. */
+async function recordStockEntries(prod,prevStock){
+ const adds=K.stockAdditions(prevStock,prod.stock);if(!adds.length)return 0;
+ const batch='lote-'+Date.now().toString(36),now=new Date().toISOString();
+ const rows=adds.map(a=>({id:'se-'+(crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2,10)),
+  batch_id:batch,product_id:prod.id||null,sku:prod.sku,club:prod.club,title:prod.title,
+  season:prod.season||'',type:prod.type,size:a.size,qty:a.qty,created_at:now}));
+ const total=adds.reduce((x,a)=>x+a.qty,0);
+ if(C.demo){const cur=JSON.parse(localStorage.getItem(DEMO_ENTRIES_KEY)||'[]');
+  localStorage.setItem(DEMO_ENTRIES_KEY,JSON.stringify([...rows,...cur]));return total;}
+ try{await AmoraDB.adminUpsert(token,'stock_entries',rows);}
+ catch(err){writeQueue([...rows,...readQueue()]);
+  toast('Produto salvo ✓ Entradas guardadas neste aparelho — rode o arquivo 004 no Supabase para valer entre aparelhos.');}
+ return total;}
+async function syncLabelQueue(){const q=readQueue();if(!q.length||C.demo)return;
+ try{await AmoraDB.adminUpsert(token,'stock_entries',q);writeQueue([]);}catch(e){/* segue na fila */}}
+async function loadStockEntries(){entriesNote='';
+ if(C.demo){stockEntries=JSON.parse(localStorage.getItem(DEMO_ENTRIES_KEY)||'[]');return;}
+ await syncLabelQueue();
+ try{stockEntries=await AmoraDB.adminList(token,'stock_entries','&order=created_at.desc&limit=500');}
+ catch(err){stockEntries=[];
+  entriesNote='Falta rodar o arquivo 004 no Supabase para as entradas valerem entre aparelhos. '+
+   'Enquanto isso, o que você lançar fica guardado neste aparelho e sincroniza sozinho depois.';}
+ const q=readQueue();
+ if(q.length){stockEntries=[...q.map(r=>({...r,pending:true})),...stockEntries];
+  if(!entriesNote)entriesNote=q.length+' entrada(s) aguardando sincronização neste aparelho.';}}
+const entryWhen=r=>new Date(r.created_at);
+function entryInFilter(r){if(labelFilter==='all')return true;
+ const d=entryWhen(r),now=new Date();
+ if(labelFilter==='today')return d.toDateString()===now.toDateString();
+ return now-d<=7*24*3600*1000;}
+/* Código de barras Code 128 em SVG (fundo branco, zonas de silêncio). */
+function barcodeSvg(code){const bits=K.code128Modules(code),quiet=10;
+ let x=quiet,rects='';
+ for(let i=0;i<bits.length;i++){if(bits[i]==='1'){let w=1;while(bits[i+w]==='1')w++;
+   rects+=`<rect x="${x}" y="0" width="${w}" height="40"/>`;x+=w;i+=w-1;}else x++;}
+ return `<svg class="barcode" viewBox="0 0 ${bits.length+quiet*2} 40" preserveAspectRatio="none" role="img" aria-label="Código de barras ${esc(code)}"><rect width="100%" height="100%" fill="#fff"/><g fill="#000">${rects}</g></svg>`;}
+/* Etiqueta premium Amora Fut: faixa preta/magenta, código grande sobre
+   branco (leitura primeiro), tamanho em destaque. */
+function labelHtml(l,wMm,hMm){const code=K.labelCode(l.sku,l.size);
+ const linha2=[l.title,l.season].filter(Boolean).join(' · ');
+ return `<div class="label" style="width:${wMm}mm;height:${hMm}mm">
+  <div class="label-top"><span class="label-af">AF</span><span class="label-brand">AMORA FUT</span>
+  <span class="label-size">${esc(l.size)}</span></div>
+  ${barcodeSvg(code)}
+  <div class="label-code">${esc(code)}</div>
+  <div class="label-club">Camisa ${esc(l.club||l.title||'')}</div>
+  <div class="label-foot"><span class="label-sub">${esc(linha2)}${l.type?' · '+esc(l.type):''}</span>
+  <span class="label-tam">Tamanho: <strong>${esc(l.size)}</strong></span></div></div>`;}
+function printLabels(lines){const labels=K.expandLabels(lines);
+ if(!labels.length){toast('Selecione ao menos uma etiqueta.');return;}
+ const wMm=Math.min(100,Math.max(30,parseFloat(localStorage.getItem('af_label_w'))||50));
+ const hMm=Math.min(80,Math.max(20,parseFloat(localStorage.getItem('af_label_h'))||30));
+ let area=$('#printArea');
+ if(!area){area=document.createElement('div');area.id='printArea';document.body.appendChild(area);}
+ area.innerHTML=labels.map(l=>labelHtml(l,wMm,hMm)).join('');
+ toast(labels.length+' etiqueta(s) prontas para imprimir.');
+ setTimeout(()=>window.print(),60);}
+async function renderLabels(){$('#tabOut').innerHTML=`<h1 class="page">Etiquetas</h1>
+ <p class="sub">Carregando entradas de estoque…</p>`;
+ await loadStockEntries();
+ const rows=stockEntries.filter(entryInFilter);
+ const groups=[];const byBatch={};
+ for(const r of rows){const key=r.batch_id||r.created_at;
+  if(!byBatch[key]){byBatch[key]={key,when:entryWhen(r),rows:[]};groups.push(byBatch[key]);}
+  byBatch[key].rows.push(r);}
+ const wMm=localStorage.getItem('af_label_w')||50,hMm=localStorage.getItem('af_label_h')||30;
+ $('#tabOut').innerHTML=`<h1 class="page">Etiquetas</h1>
+ <p class="sub">Uma etiqueta por peça que entrou no estoque. Marque os lançamentos e imprima — sem digitar quantidade por time.</p>
+ ${entriesNote?`<p class="notice warn">${esc(entriesNote)}</p>`:''}
+ ${C.demo?'<p class="notice warn">Demonstração: entradas só neste aparelho.</p>':''}
+ <div class="card"><div class="filters">
+ <div class="field"><label>Mostrar lançamentos</label><select id="labelFilter">
+  <option value="today" ${labelFilter==='today'?'selected':''}>Hoje</option>
+  <option value="7d" ${labelFilter==='7d'?'selected':''}>Últimos 7 dias</option>
+  <option value="all" ${labelFilter==='all'?'selected':''}>Todos</option></select></div>
+ <div class="field"><label>Tamanho da etiqueta (mm)</label>
+  <div class="stockgrid"><label>Largura <input id="labelW" type="number" min="30" max="100" value="${esc(wMm)}"></label>
+  <label>Altura <input id="labelH" type="number" min="20" max="80" value="${esc(hMm)}"></label></div>
+  <span class="mut">Padrão 50×30. Imprime em folha A4 em grade; em impressora térmica, ajuste aqui e escolha o papel dela na janela de impressão.</span></div>
+ </div>
+ <label class="check"><input type="checkbox" id="labelAll" checked> Selecionar todas as entradas mostradas</label>
+ <div id="labelGroups">${groups.map(g=>`<div class="labelgroup">
+   <h3>Lançamento de ${g.when.toLocaleDateString('pt-BR')} às ${g.when.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}
+   <span class="mut">· ${g.rows.reduce((a,r)=>a+r.qty,0)} peça(s)</span></h3>
+   ${g.rows.map(r=>`<label class="check labelrow">
+    <input type="checkbox" class="labelPick" data-id="${esc(r.id)}" checked>
+    <span><strong>${esc(r.club||r.title)}</strong> · ${esc(r.title)}${r.season?' · '+esc(r.season):''} · ${esc(r.type||'')}
+    — tam. <strong>${esc(r.size)}</strong> × ${r.qty} <span class="sku">${esc(K.labelCode(r.sku,r.size))}</span>
+    ${r.pending?'<span class="badge draft">neste aparelho</span>':''}</span></label>`).join('')}
+  </div>`).join('')||'<div class="empty"><h3>Nenhuma entrada neste período</h3><p class="mut">Ao salvar um produto aumentando o estoque, as peças novas aparecem aqui para etiquetar.</p></div>'}
+ </div>
+ <div class="rowbtns"><strong id="labelTotal"></strong><span class="sp"></span>
+ <button class="btn" id="printPicked">Imprimir etiquetas</button></div></div>
+ <div class="card"><h2>Reetiquetar pelo estoque atual</h2>
+ <p class="mut">Para peça que já estava na loja: escolha o item e as quantidades já vêm do estoque.</p>
+ <div class="field"><label>Produto</label><select id="relabelProduct">
+  ${products.map(p=>`<option value="${esc(p.id)}">${esc(p.sku)} · ${esc(p.club)} · ${esc(p.title)}</option>`).join('')}
+ </select></div>
+ <div class="stockgrid" id="relabelSizes"></div>
+ <p><button class="btn navy" id="printRelabel">Imprimir etiquetas deste item</button></p></div>`;
+ const byId=Object.fromEntries(rows.map(r=>[r.id,r]));
+ const picks=()=>[...document.querySelectorAll('.labelPick')];
+ const refreshTotal=()=>{const sel=picks().filter(c=>c.checked);
+  $('#labelTotal').textContent=sel.reduce((a,c)=>a+(byId[c.dataset.id]?.qty||0),0)+' etiqueta(s) selecionadas';
+  $('#labelAll').checked=picks().length>0&&sel.length===picks().length;};
+ picks().forEach(c=>c.onchange=refreshTotal);refreshTotal();
+ $('#labelAll').onchange=e=>{picks().forEach(c=>c.checked=e.target.checked);refreshTotal();};
+ $('#labelFilter').onchange=e=>{labelFilter=e.target.value;renderLabels();};
+ const saveSize=()=>{localStorage.setItem('af_label_w',$('#labelW').value);
+  localStorage.setItem('af_label_h',$('#labelH').value);};
+ $('#labelW').onchange=saveSize;$('#labelH').onchange=saveSize;
+ $('#printPicked').onclick=()=>{saveSize();
+  printLabels(picks().filter(c=>c.checked).map(c=>byId[c.dataset.id]).filter(Boolean));};
+ const relabelSizes=()=>{const p=products.find(x=>String(x.id)===$('#relabelProduct').value);
+  $('#relabelSizes').innerHTML=p?K.SIZES.map(s=>
+   `<label>${s} <input type="number" min="0" step="1" data-relabel="${s}" value="${K.stockOf(p,s)}"></label>`).join(''):'';};
+ if(products.length){relabelSizes();$('#relabelProduct').onchange=relabelSizes;}
+ $('#printRelabel').onclick=()=>{saveSize();
+  const p=products.find(x=>String(x.id)===$('#relabelProduct').value);if(!p)return;
+  printLabels(K.SIZES.map(s=>({sku:p.sku,club:p.club,title:p.title,season:p.season,type:p.type,
+   size:s,qty:Math.max(0,parseInt(document.querySelector(`[data-relabel="${s}"]`).value)||0)}))
+   .filter(l=>l.qty>0));};}
 function render(){$('#tabs').querySelectorAll('[data-tab]').forEach(b=>
   b.classList.toggle('active',b.dataset.tab===tab));
- ({dash:renderDash,products:renderProducts,orders:renderOrders,pix:renderPix,settings:renderSettings}[tab])();}
+ ({dash:renderDash,products:renderProducts,orders:renderOrders,labels:renderLabels,pix:renderPix,settings:renderSettings}[tab])();}
 const stockTotal=p=>K.SIZES.reduce((a,sz)=>a+K.stockOf(p,sz),0);
 const stockSummary=p=>K.SIZES.filter(sz=>K.stockOf(p,sz)>0)
  .map(sz=>sz+': '+K.stockOf(p,sz)).join(' · ')||'sem estoque';
@@ -190,6 +320,7 @@ function editProduct(p){dirty=false;const st=K.normalizeStock(p.stock);const pho
   else await AmoraDB.adminDelete(token,'amora_products','id=eq.'+encodeURIComponent(p.id));
   dirty=false;toast('Produto excluído.');await loadAll();};
  form.onsubmit=async e=>{e.preventDefault();const f=new FormData(form);
+  const prevStock=p.id?p.stock:{};
   const images=[1,2,3].map(i=>(f.get('image_'+i)||'').trim()).filter(Boolean);
   const row={sku:p.sku,club:f.get('club').trim(),title:f.get('title').trim()||f.get('club').trim(),
    season:f.get('season').trim(),
@@ -200,8 +331,10 @@ function editProduct(p){dirty=false;const st=K.normalizeStock(p.stock);const pho
    description:f.get('description').trim(),featured:!!f.get('featured'),published:!!f.get('published'),
    stock:Object.fromEntries(K.SIZES.map(s=>[s,Math.max(0,parseInt(f.get('stock_'+s))||0)]))};
   const errs=K.validateProduct(row);if(errs.length)return $('#pfErr').textContent=errs.join(' ');
-  try{if(C.demo){if(p.id)Object.assign(products.find(x=>x.id===p.id),row);
-    else products.push({...row,id:'demo-'+Date.now()});saveDemo();}
+  try{if(C.demo){let savedId=p.id;
+    if(p.id)Object.assign(products.find(x=>x.id===p.id),row);
+    else{savedId='demo-'+Date.now();products.push({...row,id:savedId});}
+    saveDemo();await recordStockEntries({...row,id:savedId},prevStock);}
    else{const dbRow={sku:row.sku,club:row.club,title:row.title,season:row.season,
      supplier:row.supplier,category:row.category,type:row.type,
      retail_price:row.retail_price,wholesale_defined_price:row.wholesale_price,
@@ -213,7 +346,8 @@ function editProduct(p){dirty=false;const st=K.normalizeStock(p.stock);const pho
      const taken=new Set(fresh.map(x=>x.sku));
      if(taken.has(dbRow.sku))dbRow.sku=K.nextSku(fresh);}
     dbRow.id=p.id||newProductId(); /* id TEXT único; banco também tem default af-<uuid> */
-    await AmoraDB.adminUpsert(token,'amora_products',dbRow);}
+    await AmoraDB.adminUpsert(token,'amora_products',dbRow);
+    await recordStockEntries({...row,sku:dbRow.sku,id:dbRow.id},prevStock);}
    dirty=false;toast('Produto salvo ✓ A vitrine reflete ao recarregar.');await loadAll();}
   catch(err){$('#pfErr').textContent=err.message;}};}
 function statusLabel(s){return{aguardando_pagamento:'Aguardando pagamento',
@@ -281,10 +415,31 @@ function manageOrder(o){$('#oForm').innerHTML=`<div class="card"><h2>${esc(o.cod
  <div class="field"><label>Status</label><select id="oStatus">
  ${['aguardando_pagamento','pagamento_confirmado','enviado','entregue','cancelado']
   .map(s=>`<option value="${s}" ${o.status===s?'selected':''}>${statusLabel(s)}</option>`).join('')}</select></div>
+ <div class="field"><label>Conferir na separação (ler etiqueta)</label>
+ <input id="scanCode" placeholder="Leia o código de barras ou digite AF-0000-M" autocomplete="off">
+ <span class="mut">O leitor funciona como teclado: leia a etiqueta da peça e ela marca conferida. Peça errada avisa na hora. Vale nesta visita.</span></div>
+ <div id="scanList"></div><p id="scanMsg"></p>
  <p class="mut">Confirmar pagamento baixa o estoque uma única vez (transação no servidor em produção).</p>
  <p class="err" id="oErr"></p>
  <button class="btn" id="oSave">Salvar status</button>
  <p><button class="btn ghost" onclick="window.print()">Imprimir pedido</button></p></div>`;
+ const items=o.items||o.lines||[];
+ const drawScan=()=>{const checked=checkedByOrder[o.id]||{};
+  $('#scanList').innerHTML=items.map((l,i)=>`<div class="mut">${(checked[i]||0)>=(l.qty||1)?'✅':'⬜'}
+   ${esc(l.title)} · tam. ${esc(l.size)} · ${checked[i]||0}/${l.qty||1} conferida(s)${l.sku?' · '+esc(K.labelCode(l.sku,l.size)):''}</div>`).join('');};
+ drawScan();
+ $('#scanCode').onkeydown=e=>{if(e.key!=='Enter')return;e.preventDefault();
+  const code=e.target.value.trim();e.target.value='';if(!code)return;
+  const checked=checkedByOrder[o.id]||(checkedByOrder[o.id]={});
+  const r=K.checkScan(items,code,checked);const msg=$('#scanMsg');
+  if(r.ok){checked[r.index]=(checked[r.index]||0)+1;
+   const tudo=items.every((l,i)=>(checked[i]||0)>=(l.qty||1));
+   msg.innerHTML='<span class="scanok">✓ '+esc(r.item.title)+' tam. '+esc(r.item.size)+' conferida'+
+    (tudo?' — pedido completo, pode fechar!':'')+'</span>';}
+  else msg.innerHTML='<span class="scanerr">✗ '+(r.reason==='ja-conferido'
+   ?'Essa peça já foi conferida neste pedido.'
+   :'Peça errada: esse código não é deste pedido.')+'</span>';
+  drawScan();$('#scanCode').focus();};
  const mt=$('#mt');if(mt)mt.onsubmit=async e=>{e.preventDefault();const f=new FormData(e.target);
   const v=K.parsePrice(f.get('manual_total'));if(!(v>0))return $('#oErr').textContent='Informe o total final.';
   if(C.demo){o.manual_total=v;o.manual_note=f.get('manual_note');o.status='aguardando_pagamento';saveDemo();render();}

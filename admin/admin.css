@@ -113,3 +113,37 @@ legend{font-weight:800;color:var(--navy);padding:0 6px}
 [hidden]{display:none!important}
 .loginwrap{max-width:440px;margin:12vh auto 0;padding:0 16px}
 .loginwrap .btn{width:100%}
+
+/* Etiquetas premium Amora Fut + impressão limpa (só etiquetas) */
+.labelgroup{border-top:1px solid var(--line);padding:10px 0 2px}
+.labelgroup h3{margin:6px 0 8px;color:var(--navy);font-size:16px}
+.labelrow{display:flex;gap:8px;align-items:flex-start}
+#printArea{display:none}
+.label{position:relative;background:#fff;color:#111;border:1px solid #bbb;border-radius:2mm;
+ padding:1.2mm 2.2mm;display:flex;flex-direction:column;overflow:hidden;
+ font-family:Arial,Helvetica,sans-serif;page-break-inside:avoid;break-inside:avoid}
+.label::before{content:"";position:absolute;left:0;top:0;bottom:0;width:1.6mm;
+ background:linear-gradient(180deg,var(--pink),#111)}
+.label-top{display:flex;align-items:center;gap:1.6mm;background:#111;color:#fff;
+ margin:-1.2mm -2.2mm 1mm 0;padding:.7mm 2.2mm .7mm 3.4mm}
+.label-af{background:var(--pink);color:#fff;font-weight:900;font-style:italic;
+ border-radius:50%;width:4.6mm;height:4.6mm;display:flex;align-items:center;justify-content:center;
+ font-size:2.6mm;flex:none}
+.label-brand{font-weight:900;letter-spacing:.6mm;font-size:3mm;flex:1}
+.label-size{background:var(--pink);color:#fff;font-weight:900;border-radius:1.2mm;
+ padding:.4mm 2mm;font-size:4.2mm;line-height:1.15}
+.label .barcode{width:100%;height:8.6mm;display:block;background:#fff}
+.label-code{text-align:center;font-family:"Courier New",monospace;font-weight:700;
+ font-size:3.2mm;letter-spacing:.7mm;margin:.3mm 0;line-height:1.1}
+.label-club{font-weight:900;font-size:3.6mm;line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.label-foot{display:flex;justify-content:space-between;gap:2mm;align-items:baseline}
+.label-sub{font-size:2.8mm;flex:1;min-width:0;color:#333;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.label-tam{font-size:3mm;white-space:nowrap}.label-tam strong{color:var(--pink);font-size:4mm}
+.scanok{color:var(--ok);font-weight:800}.scanerr{color:var(--danger);font-weight:800}
+@media print{
+ @page{size:A4;margin:8mm}
+ body{background:#fff}
+ body>*{display:none!important}
+ #printArea{display:flex!important;flex-wrap:wrap;gap:3mm;align-content:flex-start}
+ #printArea .label{border-color:#ddd}
+}
