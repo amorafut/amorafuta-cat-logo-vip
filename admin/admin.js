@@ -123,7 +123,10 @@ function renderProducts(){const cats=[...new Set(products.map(p=>p.category).fil
   category:'Clubes',type:'Torcedor',retail_price:95,wholesale_price:null,featured:false,published:false,
   image_url:'',description:'',stock:{P:0,M:0,G:0,GG:0,'3G':0}});}
 function editProduct(p){dirty=false;const st=p.stock||{};
- $('#pForm').innerHTML=`<div class="card"><h2>${p.id?'Editar':'Novo'} — ${esc(p.sku)}</h2><form id="pf">
+ $('#pForm').innerHTML=`<div class="card"><h2>${p.id?'Editar':'Novo produto'} — ${esc(p.sku)}</h2><form id="pf">
+ <div class="field"><label>SKU (preenchido automaticamente)</label>
+ <input name="sku" value="${esc(p.sku)}" readonly>
+ <span class="mut">${p.id?'Código desta peça.':'É o próximo número depois da última peça. Se cancelar sem salvar, esse número não é gasto e volta no próximo cadastro.'}</span></div>
  <div class="field"><label>Foto da camisa</label>
  <input type="file" id="photoFile" accept="image/*">
  <p class="mut" id="photoMsg">Toque para escolher a foto do celular (1080×1350). Ela sobe sozinha.</p>
@@ -144,6 +147,7 @@ function editProduct(p){dirty=false;const st=p.stock||{};
  <label class="check"><input type="checkbox" name="published" ${p.published?'checked':''}> Publicado (desmarcar = rascunho/despublicar)</label>
  <p class="err" id="pfErr"></p>
  <button class="btn" type="submit">Salvar produto</button>
+ <button class="btn ghost" type="button" id="cancelP">Cancelar</button>
  ${p.id?'<p><button class="btn danger" type="button" id="delP">Excluir produto</button></p>':''}</form></div>`;
  $('#pForm').scrollIntoView({behavior:'smooth'});
  const form=$('#pf');form.oninput=()=>dirty=true;
@@ -160,6 +164,7 @@ function editProduct(p){dirty=false;const st=p.stock||{};
   }catch(err){msg.textContent='Não consegui enviar: '+err.message;}};
  $('#ptype').onchange=e=>{const sug=K.RETAIL_SUGGESTION[e.target.value];
   if(sug&&confirm('Usar varejo sugerido de '+K.money(sug)+' para '+e.target.value+'?'))form.retail_price.value=sug;};
+ $('#cancelP').onclick=()=>{dirty=false;$('#pForm').innerHTML='';toast('Cadastro cancelado — o SKU '+p.sku+' continua livre.');};
  const del=$('#delP');if(del)del.onclick=async()=>{if(!confirm('Excluir '+p.title+'? Essa ação não tem volta.'))return;
   if(C.demo){products=products.filter(x=>x.id!==p.id);saveDemo();}
   else await AmoraDB.adminDelete(token,'amora_products','id=eq.'+encodeURIComponent(p.id));
@@ -181,6 +186,9 @@ function editProduct(p){dirty=false;const st=p.stock||{};
      description:row.description,featured:row.featured,published:row.published,stock:row.stock,
      name:row.title,team:row.club,version:row.type,price:row.retail_price,
      updated_at:new Date().toISOString()};
+    if(!p.id){const fresh=await AmoraDB.adminList(token,'amora_products','&order=sku.asc');
+     const taken=new Set(fresh.map(x=>x.sku));
+     if(taken.has(dbRow.sku))dbRow.sku=K.nextSku(fresh);}
     dbRow.id=p.id||newProductId(); /* id TEXT único; banco também tem default af-<uuid> */
     await AmoraDB.adminUpsert(token,'amora_products',dbRow);}
    dirty=false;toast('Produto salvo ✓ A vitrine reflete ao recarregar.');await loadAll();}
