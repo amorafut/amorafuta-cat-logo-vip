@@ -5,6 +5,7 @@
    NUNCA é lido nem gravado aqui como atacado definido. */
 'use strict';const C=window.AMORA_CONFIG,K=window.AmoraCore,$=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let refreshToken=sessionStorage.getItem('af_admin_refresh')||null;
 let token=sessionStorage.getItem('af_admin_token')||null,products=[],orders=[],settings=null,tab='dash',dirty=false;
 function toast(m){const t=$('#toast');t.textContent=m;t.style.display='block';setTimeout(()=>t.style.display='none',2600);}
 const firstImage=imgs=>{const x=Array.isArray(imgs)?imgs[0]:null;
