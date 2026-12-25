@@ -30,10 +30,15 @@
   async adminUpsert(tok,table,row){return req('/rest/v1/'+table,{method:'POST',headers:Object.assign(authH(tok),{Prefer:'resolution=merge-duplicates,return=representation'}),body:JSON.stringify(row)});},
   async adminPatch(tok,table,filter,row){return req('/rest/v1/'+table+'?'+filter,{method:'PATCH',headers:Object.assign(authH(tok),{Prefer:'return=representation'}),body:JSON.stringify(row)});},
   async adminDelete(tok,table,filter){return req('/rest/v1/'+table+'?'+filter,{method:'DELETE',headers:authH(tok)});},
-  async uploadPhoto(tok,file,path){const r=await fetch(C.supabaseUrl+'/storage/v1/object/amora-product-images/'+path,
+  async uploadPhoto(tok,file,path,retried){const r=await fetch(C.supabaseUrl+'/storage/v1/object/amora-product-images/'+path,
    {method:'POST',headers:{apikey:C.supabasePublishableKey,Authorization:'Bearer '+tok,
     'Content-Type':file.type||'image/jpeg','x-upsert':'true'},body:file});
-   if(!r.ok){const t=await r.text();let m='Erro '+r.status;try{m=JSON.parse(t).message||m}catch(e){}throw new Error(m);}
+   if(!r.ok){const t=await r.text();let m='Erro '+r.status;try{m=JSON.parse(t).message||m}catch(e){}
+    if(!retried&&refreshFn&&(r.status===401||/jwt|exp.*claim|timestamp/i.test(m))){
+     const novo=await refreshFn().catch(()=>null);
+     if(novo)return this.uploadPhoto(novo,file,path,true);}
+    throw new Error(/jwt|exp.*claim|timestamp/i.test(m)
+     ?'Sua sessão venceu. Toque em Sair, entre de novo e escolha a foto outra vez.':m);}
    return C.supabaseUrl+'/storage/v1/object/public/amora-product-images/'+path;},
   async rpc(tok,name,args){return req('/rest/v1/rpc/'+name,{method:'POST',headers:authH(tok),body:JSON.stringify(args||{})});}
  };})(window);
