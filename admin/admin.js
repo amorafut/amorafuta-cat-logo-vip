@@ -36,7 +36,7 @@ async function loadAll(){
    wholesale_price:r.wholesale_defined_price??null,
    image_url:r.image_url||firstImage(r.images),images:imageList(r)}));
   const s=await AmoraDB.adminList(token,'store_settings','&limit=1');settings=s[0]||{id:1};}
- $('#login').hidden=true;$('#panel').hidden=false;$('#tabs').hidden=false;$('#logout').hidden=false;render();}
+ $('#login').hidden=true;$('#panel').hidden=false;$('#tabs').hidden=false;$('#logout').hidden=false;$('#topbar').hidden=false;render();}
 function saveDemo(){if(!C.demo)return;localStorage.setItem('af_demo_products',JSON.stringify(products));
  localStorage.setItem('af_demo_orders',JSON.stringify(orders));
  localStorage.setItem('af_demo_settings',JSON.stringify(settings));}
@@ -348,7 +348,9 @@ $('#logout').onclick=async()=>{if(token&&!C.demo)await AmoraDB.signOut(token).ca
 $('#loginForm').onsubmit=async e=>{e.preventDefault();
  try{const r=await AmoraDB.signIn($('#email').value.trim(),$('#password').value);
   saveSession(r);await loadAll();}
- catch(err){$('#loginErr').textContent='Não foi possível entrar: '+err.message;}};
+ catch(err){$('#loginErr').textContent=/invalid login credentials/i.test(err.message)
+  ?'E-mail ou senha não conferem. Confira e tente de novo (sem espaço no começo ou no fim).'
+  :'Não foi possível entrar: '+err.message;}};
 (async()=>{if(C.demo){$('#demoBar').hidden=false;$('#login').innerHTML=
  '<h1 class="page">Demonstração local do painel</h1><p class="notice warn">Sem login e sem dados reais — só para testar neste aparelho.</p><button class="btn" id="demoGo">Entrar na demonstração</button>';
  $('#demoGo').onclick=loadAll;return;}

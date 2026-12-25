@@ -109,3 +109,7 @@ legend{font-weight:800;color:var(--navy);padding:0 6px}
 @media print{header.top,nav.tabs,.noprint{display:none!important}body{background:#fff}}
 
 .photoslot{border:1px solid var(--line);border-radius:14px;padding:14px;background:#fff}
+
+[hidden]{display:none!important}
+.loginwrap{max-width:440px;margin:12vh auto 0;padding:0 16px}
+.loginwrap .btn{width:100%}
