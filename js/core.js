@@ -90,6 +90,20 @@ function code128Modules(text){let bits='';
  for(const v of code128Values(text)){const p=CODE128_PATTERNS[v];
   for(let i=0;i<p.length;i++)bits+=(i%2?'0':'1').repeat(+p[i]);}
  return bits;}
+/* Todas as etiquetas do estoque: agrupa por produto (publicado ou rascunho —
+   etiqueta é pra peça física) só tamanhos com estoque > 0; zerado fica fora.
+   Quantidade = estoque real por tamanho, legado 3G lido como 3XL. */
+function stockLabelGroups(products){const out=[];
+ for(const p of products||[]){const st=normalizeStock(p&&p.stock);
+  const sizes=SIZES.filter(s=>st[s]>0).map(s=>({size:s,qty:st[s]}));
+  const total=sizes.reduce((a,x)=>a+x.qty,0);if(!total)continue;
+  out.push({product_id:p.id,sku:p.sku,club:p.club||p.team||'',title:p.title||p.name||'',
+   season:p.season||'',type:p.type||p.version||'',published:!!p.published,sizes,total});}
+ return out;}
+/* Estimativa de etiquetas por folha A4 (margem 8mm, vão 3mm, como no CSS). */
+function labelsPerA4Sheet(wMm,hMm){const w=Math.max(1,Number(wMm)||50),h=Math.max(1,Number(hMm)||30);
+ const cols=Math.max(1,Math.floor((194+3)/(w+3))),rows=Math.max(1,Math.floor((281+3)/(h+3)));
+ return cols*rows;}
 /* Expande linhas {qty,...} em uma etiqueta por peça. */
 function expandLabels(lines){const out=[];
  for(const l of lines||[])for(let i=0;i<(parseInt(l.qty)||0);i++)out.push({...l,qty:1});
@@ -106,5 +120,5 @@ function checkScan(items,code,checked){const alvo=normLabelCode(code);
   if(((checked||{})[i]||0)<(l.qty||1))return{ok:true,index:i,item:l,
    done:((checked||{})[i]||0)+1>=(l.qty||1)};}
  return{ok:false,reason:achou?'ja-conferido':'fora-do-pedido'};}
-const api={SIZES,normalizeStock,stockOf,RETAIL_SUGGESTION,norm,parsePrice,money,validatePhoneBR,validateProduct,priceCart,pixPayload,validatePixPayload,crc16,idempotencyKey,dashboard,nextSku,labelCode,stockAdditions,CODE128_PATTERNS,code128Values,code128Modules,expandLabels,normLabelCode,checkScan};
+const api={SIZES,normalizeStock,stockOf,RETAIL_SUGGESTION,norm,parsePrice,money,validatePhoneBR,validateProduct,priceCart,pixPayload,validatePixPayload,crc16,idempotencyKey,dashboard,nextSku,labelCode,stockAdditions,CODE128_PATTERNS,code128Values,code128Modules,expandLabels,stockLabelGroups,labelsPerA4Sheet,normLabelCode,checkScan};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;g.AmoraCore=api;})(typeof window!=='undefined'?window:globalThis);

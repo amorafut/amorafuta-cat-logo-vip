@@ -113,6 +113,9 @@ async function renderLabels(){$('#tabOut').innerHTML=`<h1 class="page">Etiquetas
   if(!byBatch[key]){byBatch[key]={key,when:entryWhen(r),rows:[]};groups.push(byBatch[key]);}
   byBatch[key].rows.push(r);}
  const wMm=localStorage.getItem('af_label_w')||50,hMm=localStorage.getItem('af_label_h')||30;
+ /* Todas do estoque: publicado ou rascunho (peça física), zerado fora. */
+ const stockGroups=K.stockLabelGroups(products);
+ const stockLabelTotal=stockGroups.reduce((a,g)=>a+g.total,0);
  $('#tabOut').innerHTML=`<h1 class="page">Etiquetas</h1>
  <p class="sub">Uma etiqueta por peça que entrou no estoque. Marque os lançamentos e imprima — sem digitar quantidade por time.</p>
  ${entriesNote?`<p class="notice warn">${esc(entriesNote)}</p>`:''}
@@ -140,6 +143,18 @@ async function renderLabels(){$('#tabOut').innerHTML=`<h1 class="page">Etiquetas
  </div>
  <div class="rowbtns"><strong id="labelTotal"></strong><span class="sp"></span>
  <button class="btn" id="printPicked">Imprimir etiquetas</button></div></div>
+ <div class="card"><h2>Imprimir todas as etiquetas do estoque</h2>
+ <p class="mut">Uma etiqueta por peça em estoque, de todos os produtos de uma vez — pra etiquetar tudo que já estava na loja sem fazer um por um. Produto sem estoque fica fora; rascunho entra com selo, desmarque se não quiser.</p>
+ <p><strong>${stockGroups.length} produto(s) com estoque · ${stockLabelTotal} etiqueta(s)</strong></p>
+ ${stockGroups.length?`<label class="check"><input type="checkbox" id="stockLabelAll" checked> Selecionar todos os produtos com estoque</label>
+ <div id="stockLabelList">${stockGroups.map(g=>`<label class="check labelrow">
+  <input type="checkbox" class="stockLabelPick" data-id="${esc(g.product_id)}" checked>
+  <span><strong>${esc(g.club||g.title)}</strong> · ${esc(g.title)}${g.season?' · '+esc(g.season):''} · ${esc(g.type||'')}
+  <span class="sku">${esc(g.sku)}</span>${g.published?'':' <span class="badge draft">Rascunho</span>'}<br>
+  <span class="mut">${g.sizes.map(s=>esc(s.size)+' × '+s.qty).join(' · ')} — ${g.total} etiqueta(s)</span></span></label>`).join('')}</div>`
+ :'<div class="empty"><h3>Nenhum produto com estoque</h3><p class="mut">Quando houver peças em estoque, elas aparecem aqui para etiquetar todas de uma vez.</p></div>'}
+ <div class="rowbtns"><strong id="stockLabelTotal"></strong><span class="sp"></span>
+ <button class="btn" id="printAllStock" ${stockGroups.length?'':'disabled'}>Imprimir todas as etiquetas do estoque</button></div></div>
  <div class="card"><h2>Reetiquetar pelo estoque atual</h2>
  <p class="mut">Para peça que já estava na loja: escolha o item e as quantidades já vêm do estoque.</p>
  <div class="field"><label>Produto</label><select id="relabelProduct">
@@ -160,6 +175,27 @@ async function renderLabels(){$('#tabOut').innerHTML=`<h1 class="page">Etiquetas
  $('#labelW').onchange=saveSize;$('#labelH').onchange=saveSize;
  $('#printPicked').onclick=()=>{saveSize();
   printLabels(picks().filter(c=>c.checked).map(c=>byId[c.dataset.id]).filter(Boolean));};
+ /* Todas do estoque: total/folhas ao vivo; etiquetas só geram ao imprimir. */
+ const stockById=Object.fromEntries(stockGroups.map(g=>[String(g.product_id),g]));
+ const stockPicks=()=>[...document.querySelectorAll('.stockLabelPick')];
+ const refreshStockTotal=()=>{const sel=stockPicks().filter(c=>c.checked);
+  const total=sel.reduce((a,c)=>a+(stockById[c.dataset.id]?.total||0),0);
+  const perSheet=K.labelsPerA4Sheet(parseFloat($('#labelW').value)||50,parseFloat($('#labelH').value)||30);
+  $('#stockLabelTotal').textContent=sel.length+' produto(s) selecionado(s) · '+total+' etiqueta(s)'+
+   (total?' · aprox. '+Math.ceil(total/perSheet)+' folha(s) A4 neste tamanho':'');
+  const all=$('#stockLabelAll');if(all)all.checked=stockPicks().length>0&&sel.length===stockPicks().length;
+  $('#printAllStock').disabled=!total;};
+ stockPicks().forEach(c=>c.onchange=refreshStockTotal);
+ if($('#stockLabelAll'))$('#stockLabelAll').onchange=e=>{
+  stockPicks().forEach(c=>c.checked=e.target.checked);refreshStockTotal();};
+ $('#labelW').onchange=()=>{saveSize();refreshStockTotal();};
+ $('#labelH').onchange=()=>{saveSize();refreshStockTotal();};
+ refreshStockTotal();
+ $('#printAllStock').onclick=()=>{saveSize();
+  const lines=stockPicks().filter(c=>c.checked).map(c=>stockById[c.dataset.id]).filter(Boolean)
+   .flatMap(g=>g.sizes.map(s=>({sku:g.sku,club:g.club,title:g.title,season:g.season,
+    type:g.type,size:s.size,qty:s.qty})));
+  printLabels(lines);};
  const relabelSizes=()=>{const p=products.find(x=>String(x.id)===$('#relabelProduct').value);
   $('#relabelSizes').innerHTML=p?K.SIZES.map(s=>
    `<label>${s} <input type="number" min="0" step="1" data-relabel="${s}" value="${K.stockOf(p,s)}"></label>`).join(''):'';};
