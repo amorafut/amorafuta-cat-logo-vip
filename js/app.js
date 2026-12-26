@@ -22,11 +22,14 @@ function wLine(p){return p.wholesale_price!=null&&Number(p.wholesale_price)>0
 const isOut=p=>p.sold_out===true||K.SIZES.every(sz=>K.stockOf(p,sz)<=0);
 function card(p){const sizes=K.SIZES.map(sz=>{const st=K.stockOf(p,sz);
   return `<button data-csize="${esc(p.id)}|${sz}" aria-pressed="false" ${st<=0?'disabled':''}>${sz}</button>`}).join('');
- const fav=favs.includes(p.id);
+ const fav=favs.includes(p.id),photos=photosOf(p);
+ /* Mais de uma foto (frente/costas): setinhas + bolinhas na miniatura.
+    As fotos extras NÃO entram no HTML inicial — só carregam ao passar. */
+ const photoNav=photos.length>1?`<button type="button" class="photonav prev" data-photoprev="${esc(p.id)}" aria-label="Foto anterior de ${esc(p.title)}">‹</button><button type="button" class="photonav next" data-photonext="${esc(p.id)}" aria-label="Próxima foto de ${esc(p.title)}">›</button><span class="photodots" aria-hidden="true">${photos.map((u,i)=>`<i class="${i===0?'on':''}"></i>`).join('')}</span>`:'';
  return `<article class="card${isOut(p)?' esgotada':''}">
- <div class="cardmedia"><span class="typebadge">${esc(p.type||'')}</span>
+ <div class="cardmedia${photos.length>1?' hasphotos':''}"><span class="typebadge">${esc(p.type||'')}</span>
  <button class="favheart" data-fav="${esc(p.id)}" aria-pressed="${fav}" aria-label="${fav?'Desfavoritar':'Favoritar'} ${esc(p.title)}">${fav?'♥':'♡'}</button>
- <button class="cardimg" data-open="${esc(p.id)}" aria-label="Abrir ${esc(p.title)}">${img(p)}</button></div>
+ <button class="cardimg" data-open="${esc(p.id)}" aria-label="Abrir ${esc(p.title)}">${img({...p,image_url:photos[0]||p.image_url},'cardphoto')}</button>${photoNav}</div>
  <div class="bd">
  <div class="mut up">${esc(p.club)}${p.category?' · '+esc(p.category):''}</div>
  <h3><button class="cardtitle" data-open="${esc(p.id)}">${esc(p.title)}</button></h3>
@@ -47,6 +50,37 @@ function bindCards(root){root.querySelectorAll('[data-open]').forEach(b=>b.oncli
   if(ex)ex.qty++;else cart.push({product_id:p.id,sku:p.sku,title:p.title,club:p.club,type:p.type,size,qty:1,
    retail_price:Number(p.retail_price),wholesale_price:p.wholesale_price,image_url:p.image_url||''});
   saveCart();toast('Camisa na sacola ✓');});
+ /* Passar as fotos na miniatura, sem abrir o detalhe e sem re-renderizar
+    o card (tamanho escolhido e sacola ficam intactos). A foto extra só é
+    pedida ao servidor neste momento. */
+ const showPhoto=(media,p,delta)=>{const photos=photosOf(p);if(photos.length<2)return;
+  const cur=+(media.dataset.photoIndex||0);
+  const idx=(cur+delta+photos.length)%photos.length;
+  media.dataset.photoIndex=idx;
+  const im=media.querySelector('img.cardphoto');
+  if(im){im.src=photos[idx];im.alt=`Camisa ${p.title} — foto ${idx+1} de ${photos.length}`;}
+  media.querySelectorAll('.photodots i').forEach((d,i)=>d.classList.toggle('on',i===idx));};
+ root.querySelectorAll('[data-photoprev],[data-photonext]').forEach(b=>b.onclick=e=>{
+  e.preventDefault();e.stopPropagation();
+  const p=products.find(x=>x.id===(b.dataset.photoprev||b.dataset.photonext));if(!p)return;
+  showPhoto(b.closest('.cardmedia'),p,b.dataset.photoprev?-1:1);});
+ /* Swipe com o dedo na foto (celular). O CSS põe touch-action:pan-y na
+    foto de card com várias fotos: o navegador rola a página na vertical,
+    mas o gesto horizontal fica com a gente e troca a foto — a fileira não
+    arrasta junto. Card de foto única não tem isso e rola a fileira normal. */
+ root.querySelectorAll('.cardmedia.hasphotos').forEach(media=>{
+  const p=products.find(x=>x.id===media.querySelector('[data-photonext]').dataset.photonext);
+  if(!p)return;let x0=null,swiped=false;
+  media.addEventListener('pointerdown',e=>{
+   if(e.target.closest('.photonav,.favheart')){x0=null;return;}
+   x0=e.clientX;swiped=false;});
+  media.addEventListener('pointerup',e=>{if(x0==null)return;
+   const dx=e.clientX-x0;x0=null;
+   if(Math.abs(dx)>=36){swiped=true;showPhoto(media,p,dx<0?1:-1);}});
+  media.addEventListener('pointercancel',()=>{x0=null;});
+  /* Depois do swipe, o clique que vem em seguida não abre o detalhe. */
+  media.addEventListener('click',e=>{if(swiped){swiped=false;
+   e.preventDefault();e.stopPropagation();}},true);});
  root.querySelectorAll('[data-fav]').forEach(b=>b.onclick=()=>{const id=b.dataset.fav;
   favs=favs.includes(id)?favs.filter(x=>x!==id):[...favs,id];
   localStorage.setItem('af_favs',JSON.stringify(favs));render();});}
