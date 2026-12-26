@@ -134,11 +134,12 @@ function renderHome(){const pub=products.filter(p=>p.published!==false&&!isOut(p
  <section class="wholesale-banner"><div class="six">6+<small>PEÇAS</small></div><div>
  <strong>ATACADO A PARTIR DE 6 PEÇAS</strong>
  <p>Pode misturar: modelos, times, tamanhos e versões contam juntos. Modelo com valor definido mostra o atacado embaixo do varejo; sem valor, consulte no WhatsApp.</p>
- <a href="${waLink('Olá! Quero saber os valores de atacado a partir de 6 peças.')}" target="_blank" rel="noopener">Consultar valores →</a></div></section>
+ <p class="wholesale-plus">Acima de 20 peças, preço ainda melhor — chama no WhatsApp pra negociar.</p>
+ <a href="${waLink('Olá! Quero saber os valores de atacado a partir de 6 peças. E acima de 20 peças, como fica o preço?')}" target="_blank" rel="noopener">Consultar valores →</a></div></section>
  <div class="heroactions"><button class="btn pink" data-home="destaques">Ver destaques</button>
  <button class="btn outline" data-home="catalogo">Abrir catálogo</button></div>
  <div class="checkstrip"><span>✓ ${pub.length} modelos disponíveis</span><span>✓ Tamanhos conforme o estoque</span>
- <span>✓ Atacado a partir de 6 peças</span><span>✓ Atendimento no WhatsApp</span></div>
+ <span>✓ Atacado a partir de 6 peças</span><span>✓ Acima de 20 peças, preço ainda melhor</span><span>✓ Atendimento no WhatsApp</span></div>
  </section>
  ${shelf('Destaques',pub.filter(p=>p.featured),'destaques')}
  <div class="catblocks">${blocks.map(b=>`<button data-block="${b.kind}|${esc(b.value)}"><span>${esc(b.label)}</span><em>${b.count} modelos no catálogo →</em></button>`).join('')}</div>
@@ -317,7 +318,7 @@ function renderTrack(){$('#app').innerHTML=`<h1>Acompanhar pedido</h1>
    drawQr(lastOrder);
   }catch(err){$('#trErr').textContent=err.message;}};}
 function renderHelp(){$('#app').innerHTML=`<h1>Ajuda</h1>
- <h2>Atacado</h2><p>A partir de 6 peças, podendo misturar modelos, times, tamanhos e versões. O valor varia por modelo: quando definido pela loja, aparece na camisa; quando não, consulte no WhatsApp e o Pix só libera após a confirmação do total.</p>
+ <h2>Atacado</h2><p>A partir de 6 peças, podendo misturar modelos, times, tamanhos e versões. O valor varia por modelo: quando definido pela loja, aparece na camisa; quando não, consulte no WhatsApp e o Pix só libera após a confirmação do total. Acima de 20 peças, preço ainda melhor — chama no WhatsApp pra negociar.</p>
  <h2>Tamanhos</h2><p>P, M, G, GG, 2XL, 3XL e 4XL conforme estoque de cada modelo. Sem medidas conferidas publicadas — tire a dúvida no WhatsApp antes de fechar.</p>
  <h2>Entrega e frete</h2><p>Frete e entrega/retirada são combinados no WhatsApp após o pedido. O total do site não inclui frete. Não prometemos prazo sem confirmar com você.</p>
  <h2>Pagamento</h2><p>Pix na tela do pedido, quando a loja tiver cadastrado a chave no painel. Confira favorecido e valor no app do banco.</p>
@@ -325,10 +326,12 @@ function renderHelp(){$('#app').innerHTML=`<h1>Ajuda</h1>
  <p><a href="${waLink('Olá! Preciso de ajuda com um pedido/camisa.')}" target="_blank" rel="noopener">Falar no WhatsApp ${C.whatsappDisplay}</a></p>`;}
 function renderFavs(){const l=products.filter(p=>favs.includes(p.id));
  $('#app').innerHTML=`<h1>Favoritos</h1><div class="grid">${l.map(card).join('')||'<p class="notice">Nenhuma camisa favoritada ainda.</p>'}</div>`;bindCards($('#app'));}
-function render(){({home:renderHome,catalog:renderCatalog,cart:renderCart,checkout:renderCheckout,
+function render(){document.body.classList.toggle('is-checkout',view.name==='checkout');
+ ({home:renderHome,catalog:renderCatalog,cart:renderCart,checkout:renderCheckout,
  order:renderOrder,track:renderTrack,help:renderHelp,favs:renderFavs}[view.name]||renderHome)();}
 async function load(){
  $('#waFoot').href=waLink('Olá, Amora Fut!');$('#waBar').href=waLink('Olá, Amora Fut!');
+ $('#waFloat').href=waLink('Olá! Vim pelo site da Amora Fut e quero saber mais sobre as camisas.');
  if(C.demo)$('#demoBar').hidden=false;
  try{
   if(C.demo){const d=await(await fetch('data/catalogo-demo.json')).json();products=d.products;

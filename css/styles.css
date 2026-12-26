@@ -207,3 +207,12 @@ img,video{max-width:100%}
 .cardmedia.hasphotos .cardimg{touch-action:pan-y}
 .cardmedia.hasphotos img{-webkit-user-drag:none;user-select:none}
 @media print{.photonav,.photodots{display:none!important}}
+
+/* 26/12: destaque 20+ peças no bloco de atacado + WhatsApp fixo no canto */
+.wholesale-banner .wholesale-plus{display:inline-block;background:rgba(5,9,20,.35);border:1px solid rgba(255,255,255,.55);border-radius:999px;padding:7px 14px;margin:2px 0 10px;font-weight:900;line-height:1.35}
+.wa-float{position:fixed;right:14px;bottom:calc(72px + env(safe-area-inset-bottom));z-index:60;width:56px;height:56px;border-radius:50%;background:#25d366;color:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 8px 24px rgba(0,0,0,.45);text-decoration:none}
+.wa-float svg{width:32px;height:32px;display:block}
+.wa-float:hover,.wa-float:focus-visible{background:#1eb85a}
+body.is-checkout .wa-float{display:none}
+@media(min-width:760px){.wa-float{right:22px;bottom:22px}}
+@media print{.wa-float{display:none!important}}
