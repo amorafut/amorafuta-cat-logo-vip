@@ -117,18 +117,32 @@ async function renderLabels(){$('#tabOut').innerHTML=`<h1 class="page">Etiquetas
  const stockGroups=K.stockLabelGroups(products);
  const stockLabelTotal=stockGroups.reduce((a,g)=>a+g.total,0);
  $('#tabOut').innerHTML=`<h1 class="page">Etiquetas</h1>
- <p class="sub">Uma etiqueta por peça que entrou no estoque. Marque os lançamentos e imprima — sem digitar quantidade por time.</p>
+ <p class="sub">Quer etiquetar tudo que já está na loja? Comece pela primeira seção: todos os itens com estoque, de uma vez.</p>
  ${entriesNote?`<p class="notice warn">${esc(entriesNote)}</p>`:''}
  ${C.demo?'<p class="notice warn">Demonstração: entradas só neste aparelho.</p>':''}
- <div class="card"><div class="filters">
- <div class="field"><label>Mostrar lançamentos</label><select id="labelFilter">
-  <option value="today" ${labelFilter==='today'?'selected':''}>Hoje</option>
-  <option value="7d" ${labelFilter==='7d'?'selected':''}>Últimos 7 dias</option>
-  <option value="all" ${labelFilter==='all'?'selected':''}>Todos</option></select></div>
+ <div class="card highlight"><h2>Reetiquetar todos os itens com estoque</h2>
+ <p class="mut">Todas as etiquetas disponíveis agora, uma por peça em estoque — sem precisar ir item por item e sem depender de lançamento recente. Só entra quem tem estoque; produto sem estoque fica fora e rascunho entra com selo, desmarque se não quiser.</p>
+ <p><strong>${stockGroups.length} produto(s) com estoque · ${stockLabelTotal} etiqueta(s)</strong></p>
  <div class="field"><label>Tamanho da etiqueta (mm)</label>
   <div class="stockgrid"><label>Largura <input id="labelW" type="number" min="30" max="100" value="${esc(wMm)}"></label>
   <label>Altura <input id="labelH" type="number" min="20" max="80" value="${esc(hMm)}"></label></div>
   <span class="mut">Padrão 50×30. Imprime em folha A4 em grade; em impressora térmica, ajuste aqui e escolha o papel dela na janela de impressão.</span></div>
+ ${stockGroups.length?`<label class="check"><input type="checkbox" id="stockLabelAll" checked> Selecionar todos os produtos com estoque</label>
+ <div id="stockLabelList">${stockGroups.map(g=>`<label class="check labelrow">
+  <input type="checkbox" class="stockLabelPick" data-id="${esc(g.product_id)}" checked>
+  <span><strong>${esc(g.club||g.title)}</strong> · ${esc(g.title)}${g.season?' · '+esc(g.season):''} · ${esc(g.type||'')}
+  <span class="sku">${esc(g.sku)}</span>${g.published?'':' <span class="badge draft">Rascunho</span>'}<br>
+  <span class="mut">${g.sizes.map(s=>esc(s.size)+' × '+s.qty).join(' · ')} — ${g.total} etiqueta(s)</span></span></label>`).join('')}</div>`
+ :'<div class="empty"><h3>Nenhum produto com estoque</h3><p class="mut">Quando houver peças em estoque, elas aparecem aqui para etiquetar todas de uma vez.</p></div>'}
+ <div class="rowbtns"><strong id="stockLabelTotal"></strong></div>
+ <p><button class="btn big" id="printAllStock" ${stockGroups.length?'':'disabled'}>Imprimir todas as etiquetas</button></p></div>
+ <div class="card"><h2>Lançamentos recentes</h2>
+ <p class="mut">Só as peças que entraram no estoque nos últimos salvamentos. Marque os lançamentos e imprima — sem digitar quantidade por time.</p>
+ <div class="filters">
+ <div class="field"><label>Mostrar lançamentos</label><select id="labelFilter">
+  <option value="today" ${labelFilter==='today'?'selected':''}>Hoje</option>
+  <option value="7d" ${labelFilter==='7d'?'selected':''}>Últimos 7 dias</option>
+  <option value="all" ${labelFilter==='all'?'selected':''}>Todos</option></select></div>
  </div>
  <label class="check"><input type="checkbox" id="labelAll" checked> Selecionar todas as entradas mostradas</label>
  <div id="labelGroups">${groups.map(g=>`<div class="labelgroup">
@@ -142,21 +156,9 @@ async function renderLabels(){$('#tabOut').innerHTML=`<h1 class="page">Etiquetas
   </div>`).join('')||'<div class="empty"><h3>Nenhuma entrada neste período</h3><p class="mut">Ao salvar um produto aumentando o estoque, as peças novas aparecem aqui para etiquetar.</p></div>'}
  </div>
  <div class="rowbtns"><strong id="labelTotal"></strong><span class="sp"></span>
- <button class="btn" id="printPicked">Imprimir etiquetas</button></div></div>
- <div class="card"><h2>Imprimir todas as etiquetas do estoque</h2>
- <p class="mut">Uma etiqueta por peça em estoque, de todos os produtos de uma vez — pra etiquetar tudo que já estava na loja sem fazer um por um. Produto sem estoque fica fora; rascunho entra com selo, desmarque se não quiser.</p>
- <p><strong>${stockGroups.length} produto(s) com estoque · ${stockLabelTotal} etiqueta(s)</strong></p>
- ${stockGroups.length?`<label class="check"><input type="checkbox" id="stockLabelAll" checked> Selecionar todos os produtos com estoque</label>
- <div id="stockLabelList">${stockGroups.map(g=>`<label class="check labelrow">
-  <input type="checkbox" class="stockLabelPick" data-id="${esc(g.product_id)}" checked>
-  <span><strong>${esc(g.club||g.title)}</strong> · ${esc(g.title)}${g.season?' · '+esc(g.season):''} · ${esc(g.type||'')}
-  <span class="sku">${esc(g.sku)}</span>${g.published?'':' <span class="badge draft">Rascunho</span>'}<br>
-  <span class="mut">${g.sizes.map(s=>esc(s.size)+' × '+s.qty).join(' · ')} — ${g.total} etiqueta(s)</span></span></label>`).join('')}</div>`
- :'<div class="empty"><h3>Nenhum produto com estoque</h3><p class="mut">Quando houver peças em estoque, elas aparecem aqui para etiquetar todas de uma vez.</p></div>'}
- <div class="rowbtns"><strong id="stockLabelTotal"></strong><span class="sp"></span>
- <button class="btn" id="printAllStock" ${stockGroups.length?'':'disabled'}>Imprimir todas as etiquetas do estoque</button></div></div>
- <div class="card"><h2>Reetiquetar pelo estoque atual</h2>
- <p class="mut">Para peça que já estava na loja: escolha o item e as quantidades já vêm do estoque.</p>
+ <button class="btn" id="printPicked">Imprimir etiquetas dos lançamentos</button></div></div>
+ <div class="card"><h2>Reetiquetar um item específico</h2>
+ <p class="mut">Para uma peça só que já estava na loja: escolha o item e as quantidades já vêm do estoque.</p>
  <div class="field"><label>Produto</label><select id="relabelProduct">
   ${products.map(p=>`<option value="${esc(p.id)}">${esc(p.sku)} · ${esc(p.club)} · ${esc(p.title)}</option>`).join('')}
  </select></div>
@@ -181,8 +183,12 @@ async function renderLabels(){$('#tabOut').innerHTML=`<h1 class="page">Etiquetas
  const refreshStockTotal=()=>{const sel=stockPicks().filter(c=>c.checked);
   const total=sel.reduce((a,c)=>a+(stockById[c.dataset.id]?.total||0),0);
   const perSheet=K.labelsPerA4Sheet(parseFloat($('#labelW').value)||50,parseFloat($('#labelH').value)||30);
+  const folhas=total?Math.ceil(total/perSheet):0;
   $('#stockLabelTotal').textContent=sel.length+' produto(s) selecionado(s) · '+total+' etiqueta(s)'+
-   (total?' · aprox. '+Math.ceil(total/perSheet)+' folha(s) A4 neste tamanho':'');
+   (total?' · aprox. '+folhas+' folha(s) A4 neste tamanho':'');
+  $('#printAllStock').textContent=total
+   ?'Imprimir todas as etiquetas — '+sel.length+' produto(s) · '+total+' etiqueta(s) · aprox. '+folhas+' folha(s)'
+   :'Imprimir todas as etiquetas';
   const all=$('#stockLabelAll');if(all)all.checked=stockPicks().length>0&&sel.length===stockPicks().length;
   $('#printAllStock').disabled=!total;};
  stockPicks().forEach(c=>c.onchange=refreshStockTotal);
