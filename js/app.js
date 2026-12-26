@@ -50,9 +50,36 @@ function bindCards(root){root.querySelectorAll('[data-open]').forEach(b=>b.oncli
  root.querySelectorAll('[data-fav]').forEach(b=>b.onclick=()=>{const id=b.dataset.fav;
   favs=favs.includes(id)?favs.filter(x=>x!==id):[...favs,id];
   localStorage.setItem('af_favs',JSON.stringify(favs));render();});}
+/* Setinhas do desktop para fileiras/categorias: rolam ~uma tela por clique,
+   somem no início/fim e quando o conteúdo cabe inteiro. No celular ficam
+   ocultas pelo CSS e a rolagem continua no dedo. */
+function setupScroller(scroller,prev,next){
+ if(!scroller||!prev||!next)return;
+ const update=()=>{const max=scroller.scrollWidth-scroller.clientWidth;
+  const cabe=max<=4;
+  prev.disabled=cabe||scroller.scrollLeft<=4;
+  next.disabled=cabe||scroller.scrollLeft>=max-4;
+  prev.classList.toggle('is-hidden',prev.disabled);
+  next.classList.toggle('is-hidden',next.disabled);};
+ scroller._updateScrollButtons=update;
+ if(scroller.dataset.scrollbtns){update();return;}
+ scroller.dataset.scrollbtns='1';
+ const passo=()=>Math.max(240,Math.round(scroller.clientWidth*.9));
+ const comportamento=()=>matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth';
+ prev.onclick=()=>scroller.scrollBy({left:-passo(),behavior:comportamento()});
+ next.onclick=()=>scroller.scrollBy({left:passo(),behavior:comportamento()});
+ scroller.addEventListener('scroll',update,{passive:true});
+ window.addEventListener('resize',update);
+ if(window.ResizeObserver)new ResizeObserver(update).observe(scroller);
+ if(document.fonts&&document.fonts.ready)document.fonts.ready.then(update);
+ requestAnimationFrame(update);}
+function setupScrollers(root){(root||document).querySelectorAll('.rowwrap').forEach(w=>
+ setupScroller(w.querySelector('.row'),w.querySelector('.scrollbtn.prev'),w.querySelector('.scrollbtn.next')));}
+let shelfSeq=0;
 function shelf(title,list,action){list=[...list].sort((a,b)=>isOut(a)-isOut(b));
+ const rowId='fileira-'+(++shelfSeq);
  return list.length?`<section class="shelf"><div class="shelfhead"><h2>${esc(title)}</h2>${action?`<button class="seeall" data-shelf="${esc(action)}">Ver todas</button>`:''}</div>
- <div class="row">${list.slice(0,8).map(card).join('')}</div><p class="drag">Arraste para o lado para ver mais →</p></section>`:'';}
+ <div class="rowwrap"><button class="scrollbtn prev is-hidden" type="button" aria-label="Ver camisas anteriores" aria-controls="${rowId}" disabled>‹</button><div class="row" id="${rowId}">${list.slice(0,8).map(card).join('')}</div><button class="scrollbtn next is-hidden" type="button" aria-label="Ver mais camisas" aria-controls="${rowId}" disabled>›</button></div><p class="drag">Arraste para o lado para ver mais →</p></section>`:'';}
 function heroTile(p,big){return `<button class="herotile${big?' big':''}" data-open="${esc(p.id)}" aria-label="Abrir ${esc(p.title)}">
  ${img(p)}<span class="heroinfo"><strong>${esc(p.title)}</strong><em>${K.money(p.retail_price)} no varejo</em></span></button>`;}
 function renderHome(){const pub=products.filter(p=>p.published!==false&&!isOut(p));
@@ -85,7 +112,7 @@ function renderHome(){const pub=products.filter(p=>p.published!==false&&!isOut(p
  ${shelf('Jogador',pub.filter(p=>p.type==='Jogador'),'Jogador')}
  ${shelf('Retrô',pub.filter(p=>p.type==='Retrô'),'Retrô')}
  ${recent.length?shelf('Vistas recentemente',recent.map(id=>pub.find(p=>p.id===id)).filter(Boolean)):''}`;
- bindCards($('#app'));
+ bindCards($('#app'));setupScrollers($('#app'));
  const go=a=>{if(a==='destaques')view={name:'catalog',featured:true};
   else if(a==='catalogo')view={name:'catalog'};else view={name:'catalog',type:a};render();window.scrollTo(0,0);};
  $('#app').querySelectorAll('[data-home]').forEach(b=>b.onclick=()=>go(b.dataset.home));
@@ -290,8 +317,10 @@ async function load(){
    else if(c==='help')view={name:'help'};else if(c==='destaques')view={name:'catalog',featured:true};
    else if(c==='admin'){location.href='admin/'+(C.demo?'?demo=1':'');return;}
    else if(c.startsWith('category|'))view={name:'catalog',category:c.slice(9)};
-   else view={name:'catalog',type:c.slice(5)};render();window.scrollTo(0,0);});};
- paintNav();const _render=render;render=function(){_render();paintNav();};
+   else view={name:'catalog',type:c.slice(5)};render();window.scrollTo(0,0);});
+  if($('#catNav')._updateScrollButtons)$('#catNav')._updateScrollButtons();};
+ paintNav();setupScroller($('#catNav'),$('#catPrev'),$('#catNext'));
+ const _render=render;render=function(){_render();paintNav();};
  saveCart();
  const h=location.hash.replace('#','');
  if(h==='acompanhar')view={name:'track'};else if(h==='ajuda')view={name:'help'};
