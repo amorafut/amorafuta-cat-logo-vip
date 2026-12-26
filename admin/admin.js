@@ -7,7 +7,20 @@
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let refreshToken=sessionStorage.getItem('af_admin_refresh')||null;
 let token=sessionStorage.getItem('af_admin_token')||null,products=[],orders=[],settings=null,tab='dash',dirty=false;
+let pFilters={q:'',st:'',ty:'',ct:''},listScrollY=0,closeProductModal=null; /* busca/filtros e posição da lista sobrevivem ao salvar */
 function toast(m){const t=$('#toast');t.textContent=m;t.style.display='block';setTimeout(()=>t.style.display='none',2600);}
+/* Altura do topo fixo, para a barra "Novo produto" grudar logo abaixo dele. */
+function updateTopOffset(){const h=$('#topbar');
+ document.documentElement.style.setProperty('--topH',(h&&!h.hidden?h.offsetHeight:0)+'px');}
+window.addEventListener('resize',updateTopOffset);
+/* Depois de salvar: destaca o card na lista; se o filtro escondeu, avisa. */
+function highlightSavedProduct(ref){if(!ref)return;
+ const card=[...document.querySelectorAll('[data-pcard]')]
+  .find(c=>c.dataset.pcard===String(ref.id)||c.dataset.psku===ref.sku);
+ if(!card){toast('Produto salvo ✓ Ele não aparece agora por causa da busca/filtro — limpe o filtro para ver.');return;}
+ card.classList.add('just-saved');const r=card.getBoundingClientRect();
+ if(r.bottom<0||r.top>window.innerHeight)card.scrollIntoView({behavior:'smooth',block:'center'});
+ setTimeout(()=>card.classList.remove('just-saved'),2800);}
 const firstImage=imgs=>{const x=Array.isArray(imgs)?imgs[0]:null;
  return typeof x==='string'?x:(x&&(x.url||x.src||x.image_url||x.href)||'');};
 const SUPPLIERS=['Nike','Adidas','Puma','New Balance','Umbro','Mizuno','Kappa','Fila','Penalty','Topper','Olympikus','Macron','Joma','Lotto','Volt Sport','Reebok','Under Armour','Castore','Hummel','Erreà','Outro'];
@@ -250,24 +263,25 @@ function renderProducts(){const cats=[...new Set(products.map(p=>p.category).fil
  const types=[...new Set(products.map(p=>p.type).filter(Boolean))].sort();
  $('#tabOut').innerHTML=`<h1 class="page">Produtos</h1>
  <p class="sub">${products.length} cadastrados · ${products.filter(p=>p.published).length} publicados na loja. SKU em sequência, uma foto por produto.</p>
- <div class="rowbtns"><span class="sp"></span>
+ <div class="newbar"><span class="hint">Cadastrar camisa nova, sem rolar a lista toda</span>
  <button class="btn" id="newP">+ Novo produto (SKU ${K.nextSku(products)})</button></div>
  <div class="card"><div class="filters">
  <div class="field full"><label>Buscar</label>
- <input id="pSearch" type="search" placeholder="SKU, clube, modelo…" aria-label="Buscar produto"></div>
+ <input id="pSearch" type="search" placeholder="SKU, clube, modelo…" aria-label="Buscar produto" value="${esc(pFilters.q)}"></div>
  <div class="field"><label>Status</label><select id="pStatus">
- <option value="">Todos</option><option value="pub">Publicados</option><option value="draft">Rascunhos</option></select></div>
+ <option value="">Todos</option><option value="pub" ${pFilters.st==='pub'?'selected':''}>Publicados</option><option value="draft" ${pFilters.st==='draft'?'selected':''}>Rascunhos</option></select></div>
  <div class="field"><label>Tipo / versão</label><select id="pType"><option value="">Todas</option>
- ${types.map(t=>`<option>${esc(t)}</option>`).join('')}</select></div>
+ ${types.map(t=>`<option ${pFilters.ty===t?'selected':''}>${esc(t)}</option>`).join('')}</select></div>
  <div class="field"><label>Categoria</label><select id="pCat"><option value="">Todas</option>
- ${cats.map(c=>`<option>${esc(c)}</option>`).join('')}</select></div>
+ ${cats.map(c=>`<option ${pFilters.ct===c?'selected':''}>${esc(c)}</option>`).join('')}</select></div>
  </div></div><p class="mut" id="pCount"></p><div id="pList"></div><div id="pForm"></div>`;
- const list=()=>{const q=K.norm($('#pSearch').value),st=$('#pStatus').value,
-   ty=$('#pType').value,ct=$('#pCat').value;
+ const list=()=>{pFilters={q:$('#pSearch').value,st:$('#pStatus').value,
+   ty:$('#pType').value,ct:$('#pCat').value};
+  const q=K.norm(pFilters.q),st=pFilters.st,ty=pFilters.ty,ct=pFilters.ct;
   const found=products.filter(p=>(!q||K.norm([p.club,p.title,p.sku].join(' ')).includes(q))
    &&(!st||(st==='pub')===!!p.published)&&(!ty||p.type===ty)&&(!ct||p.category===ct));
   $('#pCount').textContent=found.length+' produtos encontrados';
-  $('#pList').innerHTML=found.map(p=>`<div class="pcard">
+  $('#pList').innerHTML=found.map(p=>`<div class="pcard" data-pcard="${esc(p.id)}" data-psku="${esc(p.sku)}">
    ${p.image_url?`<img src="${esc(p.image_url)}" alt="">`:'<div class="ph">👕</div>'}
    <div class="info"><span class="sku">${esc(p.sku)}</span>
    <span class="badge ${p.published?'':'draft'}">${p.published?'Publicado':'Rascunho'}</span>
@@ -299,12 +313,16 @@ function renderProducts(){const cats=[...new Set(products.map(p=>p.category).fil
     else await AmoraDB.adminDelete(token,'amora_products','id=eq.'+encodeURIComponent(p.id));
     dirty=false;toast('Produto excluído.');await loadAll();}
    catch(err){toast('Não consegui excluir: '+err.message);}});};
- ['pSearch','pStatus','pType','pCat'].forEach(id=>$('#'+id).oninput=list);list();
+ ['pSearch','pStatus','pType','pCat'].forEach(id=>$('#'+id).oninput=list);list();updateTopOffset();
  $('#newP').onclick=()=>editProduct({id:'',sku:K.nextSku(products),club:'',title:'',season:'',supplier:'',
   category:'Brasileiras',type:'Torcedor',retail_price:95,wholesale_price:null,featured:false,published:false,
   image_url:'',images:[],description:'',stock:{P:0,M:0,G:0,GG:0,'2XL':0,'3XL':0}});}
-function editProduct(p){dirty=false;const st=K.normalizeStock(p.stock);const photos=imageList(p);
- $('#pForm').innerHTML=`<div class="card"><h2>${p.id?'Editar':'Novo produto'} — ${esc(p.sku)}</h2><form id="pf">
+function editProduct(p){dirty=false;listScrollY=window.scrollY;
+ const st=K.normalizeStock(p.stock);const photos=imageList(p);
+ $('#pForm').innerHTML=`<div class="modal-backdrop" id="pModal"><div class="modal-box" role="dialog" aria-modal="true" aria-label="${p.id?'Editar produto':'Novo produto'} ${esc(p.sku)}">
+ <div class="modal-head"><h2>${p.id?'Editar':'Novo produto'} — ${esc(p.sku)}</h2>
+ <button class="modal-x" type="button" id="closeP" aria-label="Fechar sem salvar">✕</button></div>
+ <form id="pf"><div class="modal-body">
  <div class="field"><label>SKU (preenchido automaticamente)</label>
  <input name="sku" value="${esc(p.sku)}" readonly>
  <span class="mut">${p.id?'Código desta peça.':'É o próximo número depois da última peça. Se cancelar sem salvar, esse número não é gasto e volta no próximo cadastro.'}</span></div>
@@ -332,11 +350,21 @@ function editProduct(p){dirty=false;const st=K.normalizeStock(p.stock);const pho
  <div class="field"><label>Descrição</label><textarea name="description" rows="3">${esc(p.description||'')}</textarea></div>
  <label class="check"><input type="checkbox" name="featured" ${p.featured?'checked':''}> Destaque</label>
  <label class="check"><input type="checkbox" name="published" ${p.published?'checked':''}> Publicado (desmarcar = rascunho/despublicar)</label>
- <p class="err" id="pfErr"></p>
- <button class="btn" type="submit">Salvar produto</button>
+ </div><div class="modal-foot"><p class="err" id="pfErr"></p>
+ <div class="modal-actions"><button class="btn" type="submit" id="saveP">Salvar produto</button>
  <button class="btn ghost" type="button" id="cancelP">Cancelar</button>
- ${p.id?'<p><button class="btn danger" type="button" id="delP">Excluir produto</button></p>':''}</form></div>`;
- $('#pForm').scrollIntoView({behavior:'smooth'});
+ ${p.id?'<button class="btn danger" type="button" id="delP">Excluir</button>':''}</div></div></form></div></div>`;
+ document.body.classList.add('modal-lock');
+ const closeForm=(force,msg)=>{if(!force&&dirty&&!confirm('Há alterações não salvas. Fechar sem salvar?'))return false;
+  dirty=false;closeProductModal=null;document.body.classList.remove('modal-lock');
+  $('#pForm').innerHTML='';window.scrollTo(0,listScrollY);if(msg)toast(msg);return true;};
+ closeProductModal=()=>closeForm(false);
+ const cancelMsg=p.id?'Edição cancelada — nada foi alterado.'
+  :'Cadastro cancelado — o SKU '+p.sku+' continua livre.';
+ $('#closeP').onclick=()=>closeForm(false);
+ $('#cancelP').onclick=()=>closeForm(false,cancelMsg);
+ $('#pModal').onclick=e=>{if(e.target.id==='pModal')closeForm(false);};
+ const firstField=$('#pf [name=club]');if(firstField&&window.innerWidth>700)firstField.focus();
  const form=$('#pf');form.oninput=()=>dirty=true;
  [1,2,3].forEach(i=>{const input=form['image_'+i],prev=$('#prev'+i),msg=$('#photoMsg'+i);
   input.oninput=e=>{prev.innerHTML=e.target.value?`<img class="zoom" src="${esc(e.target.value)}" alt="Prévia da foto ${i}">`:'';};
@@ -355,12 +383,13 @@ function editProduct(p){dirty=false;const st=K.normalizeStock(p.stock);const pho
  $('#psupplier').onchange=e=>{$('#supplierOtherWrap').hidden=e.target.value!=='Outro';};
  $('#ptype').onchange=e=>{const sug=K.RETAIL_SUGGESTION[e.target.value];
   if(sug&&confirm('Usar varejo sugerido de '+K.money(sug)+' para '+e.target.value+'?'))form.retail_price.value=sug;};
- $('#cancelP').onclick=()=>{dirty=false;$('#pForm').innerHTML='';toast('Cadastro cancelado — o SKU '+p.sku+' continua livre.');};
  const del=$('#delP');if(del)del.onclick=async()=>{if(!confirm('Excluir '+p.title+'? Essa ação não tem volta.'))return;
   if(C.demo){products=products.filter(x=>x.id!==p.id);saveDemo();}
   else await AmoraDB.adminDelete(token,'amora_products','id=eq.'+encodeURIComponent(p.id));
-  dirty=false;toast('Produto excluído.');await loadAll();};
- form.onsubmit=async e=>{e.preventDefault();const f=new FormData(form);
+  dirty=false;closeProductModal=null;document.body.classList.remove('modal-lock');
+  toast('Produto excluído.');await loadAll();window.scrollTo(0,listScrollY);};
+ form.onsubmit=async e=>{e.preventDefault();const f=new FormData(form);let savedRef=null;
+  const saveBtn=$('#saveP');saveBtn.disabled=true;saveBtn.textContent='Salvando…';
   const prevStock=p.id?p.stock:{};
   const images=[1,2,3].map(i=>(f.get('image_'+i)||'').trim()).filter(Boolean);
   const row={sku:p.sku,club:f.get('club').trim(),title:f.get('title').trim()||f.get('club').trim(),
@@ -371,11 +400,11 @@ function editProduct(p){dirty=false;const st=K.normalizeStock(p.stock);const pho
    wholesale_price:K.parsePrice(f.get('wholesale_price')),image_url:images[0]||'',images,
    description:f.get('description').trim(),featured:!!f.get('featured'),published:!!f.get('published'),
    stock:Object.fromEntries(K.SIZES.map(s=>[s,Math.max(0,parseInt(f.get('stock_'+s))||0)]))};
-  const errs=K.validateProduct(row);if(errs.length)return $('#pfErr').textContent=errs.join(' ');
+  const errs=K.validateProduct(row);if(errs.length){saveBtn.disabled=false;saveBtn.textContent='Salvar produto';return $('#pfErr').textContent=errs.join(' ');}
   try{if(C.demo){let savedId=p.id;
     if(p.id)Object.assign(products.find(x=>x.id===p.id),row);
     else{savedId='demo-'+Date.now();products.push({...row,id:savedId});}
-    saveDemo();await recordStockEntries({...row,id:savedId},prevStock);}
+    saveDemo();savedRef={id:savedId,sku:row.sku};await recordStockEntries({...row,id:savedId},prevStock);}
    else{const dbRow={sku:row.sku,club:row.club,title:row.title,season:row.season,
      supplier:row.supplier,category:row.category,type:row.type,
      retail_price:row.retail_price,wholesale_defined_price:row.wholesale_price,
@@ -388,9 +417,12 @@ function editProduct(p){dirty=false;const st=K.normalizeStock(p.stock);const pho
      if(taken.has(dbRow.sku))dbRow.sku=K.nextSku(fresh);}
     dbRow.id=p.id||newProductId(); /* id TEXT único; banco também tem default af-<uuid> */
     await AmoraDB.adminUpsert(token,'amora_products',dbRow);
-    await recordStockEntries({...row,sku:dbRow.sku,id:dbRow.id},prevStock);}
-   dirty=false;toast('Produto salvo ✓ A vitrine reflete ao recarregar.');await loadAll();}
-  catch(err){$('#pfErr').textContent=err.message;}};}
+    savedRef={id:dbRow.id,sku:dbRow.sku};await recordStockEntries({...row,sku:dbRow.sku,id:dbRow.id},prevStock);}
+   dirty=false;closeProductModal=null;document.body.classList.remove('modal-lock');
+   toast('Produto salvo ✓ A vitrine reflete ao recarregar.');await loadAll();
+   window.scrollTo(0,listScrollY);highlightSavedProduct(savedRef);}
+  catch(err){saveBtn.disabled=false;saveBtn.textContent='Salvar produto';
+   $('#pfErr').textContent=err.message;}};}
 function statusLabel(s){return{aguardando_pagamento:'Aguardando pagamento',
  aguardando_confirmacao_valor:'Aguardando confirmação do valor',pagamento_confirmado:'Pagamento confirmado',
  enviado:'Enviado / pronto',entregue:'Entregue',cancelado:'Cancelado'}[s]||s;}
@@ -534,6 +566,7 @@ function renderSettings(){const s=settings||{};
 $('#tabs').querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{
  if(dirty&&!confirm('Há alterações não salvas. Sair mesmo assim?'))return;dirty=false;tab=b.dataset.tab;render();});
 window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();}});
+window.addEventListener('keydown',e=>{if(e.key==='Escape'&&closeProductModal)closeProductModal();});
 function saveSession(r){token=r.access_token;refreshToken=r.refresh_token||refreshToken;
  sessionStorage.setItem('af_admin_token',token);
  if(refreshToken)sessionStorage.setItem('af_admin_refresh',refreshToken);}

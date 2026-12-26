@@ -152,3 +152,40 @@ legend{font-weight:800;color:var(--navy);padding:0 6px}
 
 .card.highlight{border:2px solid var(--pink)}
 .btn.big{width:100%;padding:18px 24px;font-size:18px;font-weight:700}
+
+/* Produtos: barra "Novo produto" fixa + formulário em janela sobre a lista */
+.newbar{position:sticky;top:calc(var(--topH,0px) + 8px);z-index:35;display:flex;gap:12px;
+ align-items:center;background:rgba(255,255,255,.96);backdrop-filter:blur(6px);
+ border:1px solid var(--line);border-radius:16px;padding:10px 12px;margin:0 0 14px;
+ box-shadow:0 6px 22px rgba(10,30,70,.10)}
+.newbar .hint{flex:1;color:var(--mut);font-weight:700}
+body.modal-lock{overflow:hidden}
+.modal-backdrop{position:fixed;inset:0;background:rgba(7,22,51,.62);z-index:90;
+ display:flex;align-items:center;justify-content:center;padding:16px}
+.modal-box{background:#fff;border-radius:20px;width:min(760px,100%);
+ max-height:calc(100dvh - 32px);display:flex;flex-direction:column;overflow:hidden;
+ box-shadow:0 24px 70px rgba(0,0,0,.4)}
+.modal-head{display:flex;align-items:center;gap:12px;padding:14px 18px;
+ border-bottom:1px solid var(--line);background:#fff;flex:none}
+.modal-head h2{flex:1;margin:0;color:var(--navy);font-size:22px;min-width:0}
+.modal-x{width:44px;height:44px;flex:none;border:1px solid var(--line);border-radius:50%;
+ background:#fff;color:var(--navy);font-size:19px;font-weight:800;cursor:pointer}
+.modal-box form{display:flex;flex-direction:column;min-height:0;flex:1}
+.modal-body{overflow-y:auto;padding:18px;-webkit-overflow-scrolling:touch}
+.modal-foot{flex:none;border-top:1px solid var(--line);background:#fff;
+ padding:10px 18px calc(12px + env(safe-area-inset-bottom))}
+.modal-foot .err{margin:0 0 6px}
+.modal-actions{display:flex;gap:10px;flex-wrap:wrap}
+.modal-actions .btn{flex:1;min-width:128px}
+.modal-actions .btn:disabled{opacity:.6;cursor:wait}
+.pcard.just-saved{border-color:var(--pink);animation:savedPulse 1.1s ease-in-out 2}
+@keyframes savedPulse{0%,100%{box-shadow:0 0 0 0 rgba(247,37,133,0)}
+ 50%{box-shadow:0 0 0 7px rgba(247,37,133,.35)}}
+@media(prefers-reduced-motion:reduce){
+ .pcard.just-saved{animation:none;outline:3px solid var(--pink)}}
+@media(max-width:560px){
+ .newbar .hint{display:none}.newbar .btn{width:100%}
+ .modal-backdrop{padding:0;align-items:stretch}
+ .modal-box{width:100%;max-height:100dvh;border-radius:0}
+ .modal-body{padding:14px}.modal-head h2{font-size:19px}}
+@media print{.newbar,.modal-backdrop{display:none!important}}
