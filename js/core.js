@@ -1,6 +1,6 @@
 /* Amora Fut — regras puras (loja, painel e testes Node). Sem segredos. */
 (function(g){'use strict';
-const SIZES=['P','M','G','GG','2XL','3XL'];
+const SIZES=['P','M','G','GG','2XL','3XL','4XL'];
 /* Legado: estoque gravado como "3G" é lido como 3XL (soma se os dois existirem);
    ao salvar, grava só a grade nova. Pedido antigo com 3G continua exibindo. */
 function normalizeStock(stock){const out={};for(const s of SIZES)out[s]=Math.max(0,parseInt((stock||{})[s])||0);

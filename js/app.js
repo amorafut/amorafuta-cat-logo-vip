@@ -318,7 +318,7 @@ function renderTrack(){$('#app').innerHTML=`<h1>Acompanhar pedido</h1>
   }catch(err){$('#trErr').textContent=err.message;}};}
 function renderHelp(){$('#app').innerHTML=`<h1>Ajuda</h1>
  <h2>Atacado</h2><p>A partir de 6 peças, podendo misturar modelos, times, tamanhos e versões. O valor varia por modelo: quando definido pela loja, aparece na camisa; quando não, consulte no WhatsApp e o Pix só libera após a confirmação do total.</p>
- <h2>Tamanhos</h2><p>P, M, G, GG, 2XL e 3XL conforme estoque de cada modelo. Sem medidas conferidas publicadas — tire a dúvida no WhatsApp antes de fechar.</p>
+ <h2>Tamanhos</h2><p>P, M, G, GG, 2XL, 3XL e 4XL conforme estoque de cada modelo. Sem medidas conferidas publicadas — tire a dúvida no WhatsApp antes de fechar.</p>
  <h2>Entrega e frete</h2><p>Frete e entrega/retirada são combinados no WhatsApp após o pedido. O total do site não inclui frete. Não prometemos prazo sem confirmar com você.</p>
  <h2>Pagamento</h2><p>Pix na tela do pedido, quando a loja tiver cadastrado a chave no painel. Confira favorecido e valor no app do banco.</p>
  <h2>Trocas</h2><p>Fale no WhatsApp da loja para combinar; não há regra automática publicada aqui.</p>

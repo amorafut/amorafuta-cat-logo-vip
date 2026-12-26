@@ -316,7 +316,7 @@ function renderProducts(){const cats=[...new Set(products.map(p=>p.category).fil
  ['pSearch','pStatus','pType','pCat'].forEach(id=>$('#'+id).oninput=list);list();updateTopOffset();
  $('#newP').onclick=()=>editProduct({id:'',sku:K.nextSku(products),club:'',title:'',season:'',supplier:'',
   category:'Brasileiras',type:'Torcedor',retail_price:95,wholesale_price:null,featured:false,published:false,
-  image_url:'',images:[],description:'',stock:{P:0,M:0,G:0,GG:0,'2XL':0,'3XL':0}});}
+  image_url:'',images:[],description:'',stock:{P:0,M:0,G:0,GG:0,'2XL':0,'3XL':0,'4XL':0}});}
 function editProduct(p){dirty=false;listScrollY=window.scrollY;
  const st=K.normalizeStock(p.stock);const photos=imageList(p);
  $('#pForm').innerHTML=`<div class="modal-backdrop" id="pModal"><div class="modal-box" role="dialog" aria-modal="true" aria-label="${p.id?'Editar produto':'Novo produto'} ${esc(p.sku)}">
