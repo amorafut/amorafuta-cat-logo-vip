@@ -6,7 +6,7 @@
  let refreshFn=null;
  async function req(path,opts,retried){const r=await fetch(C.supabaseUrl+path,opts);
   const t=await r.text();let d=null;try{d=t?JSON.parse(t):null}catch(e){d=t}
-  if(!r.ok){const msg=(d&&(d.message||d.msg||d.error_description))||('Erro '+r.status);
+  if(!r.ok){const msg=(d&&(d.erro||d.message||d.msg||d.error_description))||('Erro '+r.status);
    /* sessao vencida: renova uma vez e repete, sem perder o que foi digitado */
    if(!retried&&refreshFn&&opts&&opts.headers&&opts.headers.Authorization&&
       (r.status===401||/jwt expired/i.test(msg))){
