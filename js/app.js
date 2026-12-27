@@ -285,7 +285,7 @@ function renderOrder(){const o=lastOrder;if(!o){view={name:'home'};return render
  ${(o.lines||[]).map(l=>lineHtml(l,false)).join('')}${pixHtml(o)}
  <p><a class="btn wa" style="display:block;text-align:center;text-decoration:none" href="${waLink(msg)}" target="_blank" rel="noopener">Continuar no WhatsApp da loja</a></p>
  <p><button class="btn ghost noprint" onclick="window.print()">Imprimir / salvar PDF</button></p>
- <p class="mut">Guarde o código ${esc(o.code)}: acompanhe em “Acompanhar pedido” com código + telefone ou e-mail.</p>`;
+ <p class="mut">Guarde o código ${esc(o.code)}: acompanhe em “Acompanhar pedido” só com o seu e-mail.</p>`;
  const cp=$('#copyPix');if(cp)cp.onclick=async()=>{try{await navigator.clipboard.writeText($('#pixCode').value);toast('Código Pix copiado ✓');}
   catch(e){$('#pixCode').select();toast('Selecione e copie o código Pix.');}};
  drawQr(o);}
@@ -303,21 +303,32 @@ function statusLabel(s){return{pedido_recebido:'Pedido recebido',
  enviado:'Enviado / pronto para retirada',
  entregue:'Entregue',cancelado:'Cancelado'}[s]||s;}
 function renderTrack(){$('#app').innerHTML=`<h1>Acompanhar pedido</h1>
- <form id="tr"><div class="field"><label for="trCode">Código do pedido</label><input id="trCode" required placeholder="Ex.: AF-2026-0001"></div>
- <div class="field"><label for="trContact">Telefone ou e-mail do pedido</label><input id="trContact" required></div>
- <p class="err" id="trErr"></p><button class="btn">Consultar</button></form><div id="trOut"></div>`;
- $('#tr').onsubmit=async e=>{e.preventDefault();const code=$('#trCode').value.trim(),contact=$('#trContact').value.trim();
-  try{let o;
-   if(C.demo){o=(JSON.parse(localStorage.getItem('af_demo_orders')||'[]'))
-     .find(x=>x.code.toUpperCase()===code.toUpperCase()&&(x.phone.endsWith(contact.replace(/\D/g,''))||x.email===contact));}
-   else{const r=await AmoraDB.trackOrder(code,contact);o=Array.isArray(r)?r[0]:r;}
-   if(!o)throw new Error('Pedido não encontrado. Confira código e telefone/e-mail.');
-   lastOrder={...o,lines:o.items||o.lines||[]};
-   $('#trOut').innerHTML=`<div class="notice"><strong>${esc(o.code)}</strong> · ${esc(o.type)} · ${esc(statusLabel(o.status))}<br>
-   Total sem frete: ${o.total!=null?K.money(o.manual_total??o.total):'a confirmar'}</div>
-   ${(lastOrder.lines).map(l=>lineHtml({...l,unit_price:l.unit_price,line_total:l.line_total},false)).join('')}${pixHtml(lastOrder)}`;
-   const cp=$('#copyPix');if(cp)cp.onclick=async()=>{await navigator.clipboard.writeText($('#pixCode').value).catch(()=>{});toast('Código Pix copiado ✓');};
-   drawQr(lastOrder);
+ <p class="mut">Informe o e-mail usado na compra e veja todos os seus pedidos.</p>
+ <form id="tr"><div class="field"><label for="trEmail">Seu e-mail</label>
+ <input id="trEmail" type="email" required autocomplete="email" placeholder="Ex.: voce@gmail.com"></div>
+ <p class="err" id="trErr"></p><button class="btn">Ver meus pedidos</button></form><div id="trOut"></div>`;
+ const showDetail=o=>{lastOrder={...o,lines:o.items||o.lines||[]};
+  $('#trOut').innerHTML=`<div class="notice"><strong>${esc(o.code)}</strong> · ${esc(o.type)} · ${esc(statusLabel(o.status))}<br>
+  Data: ${new Date(o.created_at).toLocaleString('pt-BR')}<br>
+  Total sem frete: ${o.total!=null?K.money(o.manual_total??o.total):'a confirmar'}</div>
+  ${(lastOrder.lines).map(l=>lineHtml({...l,unit_price:l.unit_price,line_total:l.line_total},false)).join('')}${pixHtml(lastOrder)}`;
+  const cp=$('#copyPix');if(cp)cp.onclick=async()=>{await navigator.clipboard.writeText($('#pixCode').value).catch(()=>{});toast('Código Pix copiado ✓');};
+  drawQr(lastOrder);};
+ $('#tr').onsubmit=async e=>{e.preventDefault();const email=$('#trEmail').value.trim().toLowerCase();
+  $('#trErr').textContent='';$('#trOut').innerHTML='<p class="mut">Buscando seus pedidos…</p>';
+  try{let list;
+   if(C.demo){list=(JSON.parse(localStorage.getItem('af_demo_orders')||'[]'))
+     .filter(x=>(x.email||'').trim().toLowerCase()===email);}
+   else{const r=await AmoraDB.trackOrdersByEmail(email);list=Array.isArray(r)?r:[];}
+   if(!list.length){$('#trOut').innerHTML='';
+    throw new Error('Nenhum pedido encontrado para esse e-mail. Confira a digitação (ex.: gmail.com) e use o mesmo e-mail da compra.');}
+   if(list.length===1)return showDetail(list[0]);
+   $('#trOut').innerHTML='<h2>Seus pedidos</h2>'+list.map((o,i)=>`<div class="notice">
+    <strong>${esc(o.code)}</strong> · ${new Date(o.created_at).toLocaleDateString('pt-BR')}<br>
+    ${esc(statusLabel(o.status))} · Total sem frete: ${o.total!=null?K.money(o.manual_total??o.total):'a confirmar'}<br>
+    <span class="mut">${(o.items||o.lines||[]).map(l=>esc(l.title)+' tam. '+esc(l.size)+' ×'+(l.qty||1)).join(' · ')}</span><br>
+    <button class="btn ghost small" data-tr="${i}">Ver este pedido</button></div>`).join('');
+   $('#trOut').querySelectorAll('[data-tr]').forEach(b=>b.onclick=()=>showDetail(list[Number(b.dataset.tr)]));
   }catch(err){$('#trErr').textContent=err.message;}};}
 function renderHelp(){$('#app').innerHTML=`<h1>Ajuda</h1>
  <h2>Atacado</h2><p>A partir de 6 peças, podendo misturar modelos, times, tamanhos e versões. O valor varia por modelo: quando definido pela loja, aparece na camisa; quando não, consulte no WhatsApp e o Pix só libera após a confirmação do total. Acima de 20 peças, preço ainda melhor — chama no WhatsApp pra negociar.</p>

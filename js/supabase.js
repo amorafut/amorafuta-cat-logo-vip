@@ -24,6 +24,7 @@
   async publicSettings(){const r=await req('/rest/v1/public_store_settings?select=*',{headers:H()});return r&&r[0]||null;},
   async createOrder(payload){return req('/rest/v1/rpc/create_order',{method:'POST',headers:H(),body:JSON.stringify({payload})});},
   async trackOrder(code,contact){return req('/rest/v1/rpc/track_order',{method:'POST',headers:H(),body:JSON.stringify({p_code:code,p_contact:contact})});},
+  async trackOrdersByEmail(email){return req('/rest/v1/rpc/track_orders_by_email',{method:'POST',headers:H(),body:JSON.stringify({p_email:email})});},
   async signIn(email,password){return req('/auth/v1/token?grant_type=password',{method:'POST',headers:H(),body:JSON.stringify({email,password})});},
   async signOut(tok){return req('/auth/v1/logout',{method:'POST',headers:authH(tok)});},
   async adminList(tok,table,q){return req('/rest/v1/'+table+'?select=*'+(q||''),{headers:authH(tok)});},

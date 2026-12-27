@@ -40,10 +40,13 @@ async function loadAll(){
   if(!products){const d=await(await fetch('../data/catalogo-demo.json')).json();products=d.products;}
   orders=JSON.parse(localStorage.getItem('af_demo_orders')||'[]');
   settings=JSON.parse(localStorage.getItem('af_demo_settings')||'null')||{pix_key:'',pix_name:'',pix_city:'',whatsapp:C.whatsapp};}
- else{const [rows,ords]=await Promise.all([
+ else{const [rows,ords,items]=await Promise.all([
    AmoraDB.adminList(token,'amora_products','&order=sku.asc'),
-   AmoraDB.adminList(token,'orders','&order=created_at.desc&limit=200')]);
-  orders=ords;
+   AmoraDB.adminList(token,'orders','&order=created_at.desc&limit=200'),
+   AmoraDB.adminList(token,'order_items','&limit=2000').catch(()=>[])]);
+  /* itens ficam em order_items: anexa a cada pedido (lista, separação e impressão) */
+  const byOrder={};(items||[]).forEach(i=>{(byOrder[i.order_id]=byOrder[i.order_id]||[]).push(i);});
+  orders=ords.map(o=>({...o,items:byOrder[o.id]||o.items||[]}));
   products=rows.map(r=>({...r,club:r.club||r.team||'',title:r.title||r.name||'',
    type:r.type||r.version||'Torcedor',
    wholesale_price:r.wholesale_defined_price??null,
@@ -481,7 +484,8 @@ function renderOrders(){$('#tabOut').innerHTML=`<h1 class="page">Pedidos e venda
    if(C.demo){orders.unshift({id:'demo-'+Date.now(),...row});saveDemo();render();}
    else{try{await AmoraDB.rpc(token,'create_manual_sale',{payload:row});await loadAll();}
     catch(err){$('#mfErr').textContent=err.message;}}};};}
-function printOrder(o){const items=o.items||o.lines||[];
+async function printOrder(o){let items=o.items||o.lines||[];
+ if(!items.length&&!C.demo&&token){try{items=await AmoraDB.adminList(token,'order_items','&order_id=eq.'+o.id);o.items=items;}catch(e){}}
  const total=o.manual_total??o.total;
  let area=$('#printArea');
  if(!area){area=document.createElement('div');area.id='printArea';document.body.appendChild(area);}
