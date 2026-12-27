@@ -260,6 +260,10 @@ function renderCheckout(){const pr=K.priceCart(cart);if(!cart.length){view={name
   }catch(err){$('#ckErr').textContent='Não foi possível registrar: '+err.message+' Tente de novo ou fale no WhatsApp.';
    sending=false;$('#ckBtn').disabled=false;$('#ckBtn').textContent='Confirmar pedido';}};}
 function pixHtml(order){const s=settings;
+ if(['pagamento_confirmado','em_preparacao','enviado','entregue'].includes(order.status))
+  return `<div class="notice"><strong>✓ Pagamento confirmado.</strong> Etapa atual: ${esc(statusLabel(order.status))}. Qualquer dúvida, chama no WhatsApp da loja.</div>`;
+ if(order.status==='cancelado')
+  return `<div class="notice warn"><strong>Pedido cancelado.</strong> Nenhum pagamento é devido neste pedido.</div>`;
  if(order.status==='aguardando_confirmacao_valor')
   return `<div class="notice warn"><strong>Pix bloqueado por enquanto.</strong> A loja confirma o valor final no WhatsApp; depois disso o Pix é liberado aqui e no acompanhamento.</div>`;
  if(!s||!s.pix_key)return `<div class="notice warn"><strong>Chave Pix a cadastrar pela loja.</strong> Ainda não há Pix configurado — não pague nenhuma chave recebida por outro canal sem confirmar no WhatsApp oficial.<br><button class="btn" disabled>Copiar Pix (indisponível)</button></div>`;
@@ -307,28 +311,34 @@ function renderTrack(){$('#app').innerHTML=`<h1>Acompanhar pedido</h1>
  <form id="tr"><div class="field"><label for="trEmail">Seu e-mail</label>
  <input id="trEmail" type="email" required autocomplete="email" placeholder="Ex.: voce@gmail.com"></div>
  <p class="err" id="trErr"></p><button class="btn">Ver meus pedidos</button></form><div id="trOut"></div>`;
+ let list=[];
+ const pieces=o=>(o.items||o.lines||[]).reduce((a,l)=>a+(Number(l.qty)||1),0);
+ const showList=()=>{$('#trOut').innerHTML='<h2>Seus pedidos</h2><p class="mut">Toque num pedido para ver os detalhes.</p>'
+  +list.map((o,i)=>`<button type="button" class="ordercard" data-tr="${i}" aria-label="Ver detalhes do pedido ${esc(o.code)}">
+   <span class="oc-main"><strong>${esc(o.code)}</strong>
+   <span class="mut">${pieces(o)} camisa(s) · ${esc(o.type||'')} · ${new Date(o.created_at).toLocaleDateString('pt-BR')}</span>
+   <span class="oc-status">${esc(statusLabel(o.status))}</span></span>
+   <span class="oc-side"><strong>${o.total!=null?K.money(o.manual_total??o.total):'a confirmar'}</strong>
+   <span class="mut">sem frete</span><span class="oc-arrow" aria-hidden="true">›</span></span></button>`).join('');
+  $('#trOut').querySelectorAll('[data-tr]').forEach(b=>b.onclick=()=>showDetail(list[Number(b.dataset.tr)]));};
  const showDetail=o=>{lastOrder={...o,lines:o.items||o.lines||[]};
-  $('#trOut').innerHTML=`<div class="notice"><strong>${esc(o.code)}</strong> · ${esc(o.type)} · ${esc(statusLabel(o.status))}<br>
+  $('#trOut').innerHTML=`<p><button type="button" class="btn ghost small" id="trBack">← Voltar aos meus pedidos</button></p>
+  <div class="notice"><strong>${esc(o.code)}</strong> · ${esc(o.type)} · ${esc(statusLabel(o.status))}<br>
   Data: ${new Date(o.created_at).toLocaleString('pt-BR')}<br>
   Total sem frete: ${o.total!=null?K.money(o.manual_total??o.total):'a confirmar'}</div>
   ${(lastOrder.lines).map(l=>lineHtml({...l,unit_price:l.unit_price,line_total:l.line_total},false)).join('')}${pixHtml(lastOrder)}`;
+  $('#trBack').onclick=showList;
   const cp=$('#copyPix');if(cp)cp.onclick=async()=>{await navigator.clipboard.writeText($('#pixCode').value).catch(()=>{});toast('Código Pix copiado ✓');};
-  drawQr(lastOrder);};
+  drawQr(lastOrder);window.scrollTo(0,0);};
  $('#tr').onsubmit=async e=>{e.preventDefault();const email=$('#trEmail').value.trim().toLowerCase();
   $('#trErr').textContent='';$('#trOut').innerHTML='<p class="mut">Buscando seus pedidos…</p>';
-  try{let list;
+  try{
    if(C.demo){list=(JSON.parse(localStorage.getItem('af_demo_orders')||'[]'))
      .filter(x=>(x.email||'').trim().toLowerCase()===email);}
    else{const r=await AmoraDB.trackOrdersByEmail(email);list=Array.isArray(r)?r:[];}
    if(!list.length){$('#trOut').innerHTML='';
     throw new Error('Nenhum pedido encontrado para esse e-mail. Confira a digitação (ex.: gmail.com) e use o mesmo e-mail da compra.');}
-   if(list.length===1)return showDetail(list[0]);
-   $('#trOut').innerHTML='<h2>Seus pedidos</h2>'+list.map((o,i)=>`<div class="notice">
-    <strong>${esc(o.code)}</strong> · ${new Date(o.created_at).toLocaleDateString('pt-BR')}<br>
-    ${esc(statusLabel(o.status))} · Total sem frete: ${o.total!=null?K.money(o.manual_total??o.total):'a confirmar'}<br>
-    <span class="mut">${(o.items||o.lines||[]).map(l=>esc(l.title)+' tam. '+esc(l.size)+' ×'+(l.qty||1)).join(' · ')}</span><br>
-    <button class="btn ghost small" data-tr="${i}">Ver este pedido</button></div>`).join('');
-   $('#trOut').querySelectorAll('[data-tr]').forEach(b=>b.onclick=()=>showDetail(list[Number(b.dataset.tr)]));
+   showList();
   }catch(err){$('#trErr').textContent=err.message;}};}
 function renderHelp(){$('#app').innerHTML=`<h1>Ajuda</h1>
  <h2>Atacado</h2><p>A partir de 6 peças, podendo misturar modelos, times, tamanhos e versões. O valor varia por modelo: quando definido pela loja, aparece na camisa; quando não, consulte no WhatsApp e o Pix só libera após a confirmação do total. Acima de 20 peças, preço ainda melhor — chama no WhatsApp pra negociar.</p>
