@@ -4,7 +4,7 @@
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let products=[],settings=null,cart=JSON.parse(localStorage.getItem('af_cart')||'[]'),
  favs=JSON.parse(localStorage.getItem('af_favs')||'[]'),recent=JSON.parse(localStorage.getItem('af_recent')||'[]'),
- view={name:'home'},lastOrder=null,toastTimer=null;
+ view={name:'home'},lastOrder=null,toastTimer=null,freight=null;
 const waLink=msg=>'https://wa.me/'+C.whatsapp+'?text='+encodeURIComponent(msg);
 function toast(m){const t=$('#toast');t.textContent=m;t.style.display='block';
  clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.style.display='none',2600);}
@@ -213,12 +213,13 @@ function lineHtml(l,editable,order){return `<div class="line">${l.image_url?`<im
  ${editable?`<div><button class="iconbtn" data-dec="${esc(l.product_id)}|${esc(l.size)}" aria-label="Diminuir">−</button>
  <button class="iconbtn" data-inc="${esc(l.product_id)}|${esc(l.size)}" aria-label="Aumentar">+</button>
  <button class="iconbtn" data-del="${esc(l.product_id)}|${esc(l.size)}" aria-label="Remover">✕</button></div>`:''}</div>`;}
-function summaryHtml(pr){return `
+function summaryHtml(pr,ship){const shipPrice=ship?ship.price:0;return `
  ${pr.missing_for_wholesale>0?`<div class="notice">Faltam <strong>${pr.missing_for_wholesale} peça(s)</strong> para o atacado a partir de 6 — pode misturar modelos.<div class="progress"><i style="width:${Math.min(100,pr.qty/6*100)}%"></i></div></div>`:''}
  ${pr.blocked?`<div class="notice warn"><strong>Atacado com valor a confirmar:</strong> falta definir o valor de ${pr.missing.map(m=>esc(m.title)).join(', ')}. O pedido fica “Aguardando confirmação do valor”, o Pix fica bloqueado e a loja confirma o total final no WhatsApp antes de você pagar. Subtotal de referência no varejo: ${K.money(pr.reference_total)} (não pague esse valor).</div>`:''}
  ${pr.type==='atacado'&&!pr.blocked?`<div class="notice ok">Atacado aplicado por modelo. Você economiza ${K.money(pr.savings)} em relação ao varejo.</div>`:''}
- <p><strong>Total ${pr.blocked?'(a confirmar)':''}: ${pr.blocked?'—':K.money(pr.total)}</strong><br>
- <span class="mut">Frete a combinar no WhatsApp — não está incluído neste total e não é grátis.</span></p>`;}
+ ${ship?`<p>Camisas: ${pr.blocked?'a confirmar':K.money(pr.total)}<br>Frete (${esc(ship.service)}): ${K.money(ship.price)}</p>`:''}
+ <p><strong>Total ${pr.blocked?'(a confirmar)':ship?'(com frete)':''}: ${pr.blocked?'—':K.money(pr.total+shipPrice)}</strong><br>
+ <span class="mut">${ship?'Frete calculado pelo CEP informado. Endereço completo você passa no WhatsApp.':'Frete a combinar no WhatsApp — não está incluído neste total e não é grátis.'}</span></p>`;}
 function renderCart(){const pr=K.priceCart(cart);
  $('#app').innerHTML=`<h1>Sacola</h1>${cart.length?pr.lines.map(l=>lineHtml(l,true,pr)).join('')+summaryHtml(pr)+
  `<button class="btn" id="goCheckout">Finalizar pedido</button>`:'<p class="notice">Sua sacola está vazia.</p>'}`;
@@ -226,15 +227,55 @@ function renderCart(){const pr=K.priceCart(cart);
   const it=cart.find(i=>i.product_id===id&&i.size===size);fn(it);cart=cart.filter(i=>i.qty>0);saveCart();render();});
  op('data-inc',i=>i.qty++);op('data-dec',i=>i.qty--);op('data-del',i=>i.qty=0);
  const g=$('#goCheckout');if(g)g.onclick=()=>{view={name:'checkout'};render();window.scrollTo(0,0);};}
+function freightHtml(pr){const f=freight&&freight.qty===pr.qty?freight:null;
+ return `<div class="notice" id="freightBox"><h3>Frete</h3>
+ <div class="field"><label for="ckCep">Seu CEP</label>
+ <div style="display:flex;gap:8px"><input id="ckCep" inputmode="numeric" autocomplete="postal-code"
+  placeholder="Ex.: 60000-000" maxlength="9" value="${f?esc(f.cep):''}" style="flex:1">
+ <button type="button" class="btn ghost" id="ckFrete" style="width:auto">Calcular frete</button></div></div>
+ <div id="freightOut">${f?freightOptionsHtml(f):'<p class="mut">Digite o CEP para ver preço e prazo, ou siga sem calcular e combine no WhatsApp.</p>'}</div>
+ <p class="err" id="freightErr"></p></div>`;}
+function freightOptionsHtml(f){return f.options.map((o,i)=>`
+ <label class="freightopt"><input type="radio" name="ship" value="${i}" ${f.selected===i?'checked':''}>
+ <span><strong>${esc(o.transportadora)} ${esc(o.servico)}</strong>
+ ${o.prazo_dias?`<span class="mut">· até ${o.prazo_dias} dia(s) úteis</span>`:''}</span>
+ <strong>${K.money(o.preco)}</strong></label>`).join('')
+ +`<label class="freightopt"><input type="radio" name="ship" value="-1" ${f.selected===-1?'checked':''}>
+ <span><strong>Combinar no WhatsApp</strong> <span class="mut">· retirada ou frete a combinar</span></span><strong>—</strong></label>`;}
+const selectedShip=pr=>{const f=freight&&freight.qty===pr.qty?freight:null;
+ if(!f||f.selected==null||f.selected<0)return null;const o=f.options[f.selected];
+ return o?{cep:f.cep.replace(/\D/g,''),service:(o.transportadora+' '+o.servico).trim(),price:o.preco}:null;};
 function renderCheckout(){const pr=K.priceCart(cart);if(!cart.length){view={name:'cart'};return render();}
- $('#app').innerHTML=`<h1>Finalizar pedido</h1>${pr.lines.map(l=>lineHtml(l,true,pr)).join('')}${summaryHtml(pr)}
+ if(freight&&freight.qty!==pr.qty)freight=null;
+ const ship=selectedShip(pr);
+ $('#app').innerHTML=`<h1>Finalizar pedido</h1>${pr.lines.map(l=>lineHtml(l,true,pr)).join('')}
+ <div id="ckSummary">${summaryHtml(pr,ship)}</div>${freightHtml(pr)}
  <form id="ck" novalidate>
  <div class="field"><label for="ckName">Nome</label><input id="ckName" autocomplete="name" required></div>
  <div class="field"><label for="ckPhone">Telefone / WhatsApp (com DDD)</label><input id="ckPhone" inputmode="tel" autocomplete="tel" placeholder="85 99999-9999" required></div>
  <div class="field"><label for="ckEmail">E-mail</label><input id="ckEmail" type="email" autocomplete="email" required></div>
- <p class="mut">Só guardamos nome, telefone e e-mail para você acompanhar o pedido. Endereço e frete são combinados no WhatsApp.</p>
+ <p class="mut">Só guardamos nome, telefone e e-mail para você acompanhar o pedido. Endereço completo é combinado no WhatsApp.</p>
  <p class="err" id="ckErr"></p>
- <button class="btn" id="ckBtn" type="submit">Confirmar pedido${pr.blocked?'':' — '+K.money(pr.total)}</button></form>`;
+ <button class="btn" id="ckBtn" type="submit">Confirmar pedido${pr.blocked?'':' — '+K.money(pr.total+(ship?ship.price:0))}</button></form>`;
+ const refreshTotals=()=>{const p2=K.priceCart(cart),s2=selectedShip(p2);
+  $('#ckSummary').innerHTML=summaryHtml(p2,s2);
+  $('#ckBtn').textContent='Confirmar pedido'+(p2.blocked?'':' — '+K.money(p2.total+(s2?s2.price:0)));};
+ const bindShip=()=>{$('#app').querySelectorAll('input[name=ship]').forEach(r=>r.onchange=()=>{
+   if(freight)freight.selected=Number(r.value);refreshTotals();});};
+ bindShip();
+ $('#ckFrete').onclick=async()=>{const cep=$('#ckCep').value.replace(/\D/g,'');
+  $('#freightErr').textContent='';
+  if(cep.length!==8)return $('#freightErr').textContent='Informe um CEP válido com 8 dígitos.';
+  const btn=$('#ckFrete');btn.disabled=true;btn.textContent='Calculando…';
+  try{
+   if(C.demo)throw new Error('demonstração');
+   const r=await AmoraDB.quoteFreight(cep,pr.qty,pr.blocked?pr.reference_total:pr.total);
+   if(!r||!Array.isArray(r.opcoes)||!r.opcoes.length)throw new Error('sem opções');
+   freight={cep,qty:pr.qty,options:r.opcoes,selected:0};
+   $('#freightOut').innerHTML=freightOptionsHtml(freight);bindShip();refreshTotals();
+  }catch(e){freight=null;refreshTotals();
+   $('#freightOut').innerHTML='<p class="mut">Não foi possível calcular o frete agora — sem problema: finalize o pedido e combine o frete no WhatsApp.</p>';}
+  btn.disabled=false;btn.textContent='Calcular frete';};
  const op=(attr,fn)=>$('#app').querySelectorAll('['+attr+']').forEach(b=>b.onclick=()=>{const[id,size]=b.getAttribute(attr).split('|');
   const it=cart.find(i=>i.product_id===id&&i.size===size);fn(it);cart=cart.filter(i=>i.qty>0);saveCart();render();});
  op('data-inc',i=>i.qty++);op('data-dec',i=>i.qty--);op('data-del',i=>i.qty=0);
@@ -244,19 +285,26 @@ function renderCheckout(){const pr=K.priceCart(cart);if(!cart.length){view={name
   if(name.length<2)return $('#ckErr').textContent='Informe seu nome.';
   if(!ph.ok)return $('#ckErr').textContent=ph.error;
   if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email))return $('#ckErr').textContent='Informe um e-mail válido.';
+  const shipNow=selectedShip(K.priceCart(cart));
   sending=true;$('#ckBtn').disabled=true;$('#ckBtn').textContent='Registrando…';
   const payload={customer_name:name,phone:ph.digits,email,
-   idempotency_key:K.idempotencyKey(cart,ph.digits),
+   idempotency_key:K.idempotencyKey(cart,ph.digits)+(shipNow?'-f'+shipNow.price:''),
    items:cart.map(i=>({product_id:i.product_id,size:i.size,qty:i.qty}))};
+  if(shipNow)payload.shipping=shipNow;
   try{
    if(C.demo){lastOrder={code:'DEMO-'+Date.now().toString(36).toUpperCase(),type:pr.type,status:pr.status,
-     total:pr.total,reference_total:pr.reference_total,created_at:new Date().toISOString(),lines:pr.lines,
+     total:pr.total==null?null:pr.total+(shipNow?shipNow.price:0),reference_total:pr.reference_total,
+     shipping_price:shipNow?shipNow.price:null,shipping_service:shipNow?shipNow.service:null,
+     shipping_cep:shipNow?shipNow.cep:null,created_at:new Date().toISOString(),lines:pr.lines,
      customer_name:name,phone:ph.digits,email,demo:true};
     const all=JSON.parse(localStorage.getItem('af_demo_orders')||'[]');all.push(lastOrder);
     localStorage.setItem('af_demo_orders',JSON.stringify(all));}
    else{const r=await AmoraDB.createOrder(payload);lastOrder=Array.isArray(r)?r[0]:r;
-    lastOrder.lines=pr.lines;}
-   cart=[];saveCart();view={name:'order'};render();window.scrollTo(0,0);
+    lastOrder.lines=pr.lines;
+    /* Se o banco ainda não grava frete (SQL 008 pendente), o total do Pix
+       é o do servidor (sem frete): avisa honesto em vez de prometer. */
+    if(shipNow&&Number(lastOrder.shipping_price)!==shipNow.price)lastOrder.shipping_pending=true;}
+   cart=[];saveCart();freight=null;view={name:'order'};render();window.scrollTo(0,0);
   }catch(err){$('#ckErr').textContent='Não foi possível registrar: '+err.message+' Tente de novo ou fale no WhatsApp.';
    sending=false;$('#ckBtn').disabled=false;$('#ckBtn').textContent='Confirmar pedido';}};}
 function pixHtml(order){const s=settings;
@@ -292,8 +340,9 @@ async function printCustomerOrder(o){const items=o.lines||o.items||[];
    <td>${esc(l.title||'')}${l.sku?`<br><small>${esc(l.sku)}</small>`:''}</td>
    <td>${esc(l.type||'')}</td><td>${esc(l.size||'')}</td><td>${l.qty||1}</td>
    <td>${K.money(l.unit_price)}<br><small>(${esc(K.appliedLabel(o,l))})</small></td><td>${K.money(l.line_total??(l.qty||1)*(l.unit_price||0))}</td></tr>`).join('')}</tbody></table>
-  <p class="print-total">Total sem frete: <strong>${total!=null?K.money(total):'a confirmar no WhatsApp'}</strong></p>
-  <p>Frete/entrega a combinar no WhatsApp da loja.</p></div>`;
+  ${K.shippingOf(o)?`<p>Frete (${esc(o.shipping_service)}${o.shipping_cep?' · CEP '+esc(o.shipping_cep):''}): ${K.money(o.shipping_price)}</p>`:''}
+  <p class="print-total">${K.totalLabel(o)}: <strong>${total!=null?K.money(total):'a confirmar no WhatsApp'}</strong></p>
+  <p>${K.shippingOf(o)?'Endereço completo combinado no WhatsApp da loja.':'Frete/entrega a combinar no WhatsApp da loja.'}</p></div>`;
  document.body.classList.add('printing-order');
  const cleanup=()=>{document.body.classList.remove('printing-order');};
  window.addEventListener('afterprint',cleanup,{once:true});
@@ -305,12 +354,16 @@ async function printCustomerOrder(o){const items=o.lines||o.items||[];
 function renderOrder(){const o=lastOrder;if(!o){view={name:'home'};return render();}
  const msg=`Olá, Amora Fut! Fiz o pedido ${o.code} (${o.type}) pelo site.\n`+
   (o.lines||[]).map(l=>`- ${l.title} (${l.type||''}) tam. ${l.size}: ${l.qty} × ${K.money(l.unit_price)} = ${K.money(l.line_total)}`).join('\n')+
-  `\nTotal sem frete: ${o.total!=null?K.money(o.manual_total??o.total):'a confirmar'}\nNome: ${o.customer_name||''}\nQuero combinar o frete/entrega.`;
+  (K.shippingOf(o)?`\nFrete (${o.shipping_service}): ${K.money(o.shipping_price)}`:'')+
+  `\n${K.totalLabel(o)}: ${o.total!=null?K.money(o.manual_total??o.total):'a confirmar'}\nNome: ${o.customer_name||''}\n`+
+  (K.shippingOf(o)?'Vou passar o endereço completo.':'Quero combinar o frete/entrega.');
  $('#app').innerHTML=`<h1>Pedido registrado ✓</h1>
  ${o.demo?'<p class="notice warn"><strong>Demonstração:</strong> este pedido só existe neste aparelho.</p>':''}
  <div class="notice"><strong>Código: ${esc(o.code)}</strong><br>Tipo: ${esc(o.type)} · Status: ${esc(statusLabel(o.status))}<br>
  Data: ${new Date(o.created_at).toLocaleString('pt-BR')}<br>
- Total sem frete: <strong>${o.total!=null?K.money(o.manual_total??o.total):'a confirmar no WhatsApp'}</strong></div>
+ ${K.shippingOf(o)?`Frete (${esc(o.shipping_service)}): ${K.money(o.shipping_price)}<br>`:''}
+ ${K.totalLabel(o)}: <strong>${o.total!=null?K.money(o.manual_total??o.total):'a confirmar no WhatsApp'}</strong></div>
+ ${o.shipping_pending?'<p class="notice warn">O frete calculado ainda não entrou neste total — combine o valor do envio no WhatsApp antes de pagar a diferença.</p>':''}
  ${(o.lines||[]).map(l=>lineHtml(l,false,o)).join('')}${pixHtml(o)}
  <p><a class="btn wa" style="display:block;text-align:center;text-decoration:none" href="${waLink(msg)}" target="_blank" rel="noopener">Continuar no WhatsApp da loja</a></p>
  <p><button type="button" class="btn ghost noprint" id="printOrderBtn">🖨 Imprimir pedido / salvar PDF</button></p>
@@ -345,13 +398,14 @@ function renderTrack(){$('#app').innerHTML=`<h1>Acompanhar pedido</h1>
    <span class="mut">${pieces(o)} camisa(s) · ${esc(o.type||'')} · ${new Date(o.created_at).toLocaleDateString('pt-BR')}</span>
    <span class="oc-status">${esc(statusLabel(o.status))}</span></span>
    <span class="oc-side"><strong>${o.total!=null?K.money(o.manual_total??o.total):'a confirmar'}</strong>
-   <span class="mut">sem frete</span><span class="oc-arrow" aria-hidden="true">›</span></span></button>`).join('');
+   <span class="mut">${K.shippingOf(o)?'com frete':'sem frete'}</span><span class="oc-arrow" aria-hidden="true">›</span></span></button>`).join('');
   $('#trOut').querySelectorAll('[data-tr]').forEach(b=>b.onclick=()=>showDetail(list[Number(b.dataset.tr)]));};
  const showDetail=o=>{lastOrder={...o,lines:o.items||o.lines||[]};
   $('#trOut').innerHTML=`<p><button type="button" class="btn ghost small" id="trBack">← Voltar aos meus pedidos</button></p>
   <div class="notice"><strong>${esc(o.code)}</strong> · ${esc(o.type)} · ${esc(statusLabel(o.status))}<br>
   Data: ${new Date(o.created_at).toLocaleString('pt-BR')}<br>
-  Total sem frete: ${o.total!=null?K.money(o.manual_total??o.total):'a confirmar'}</div>
+  ${K.shippingOf(o)?`Frete (${esc(o.shipping_service)}): ${K.money(o.shipping_price)}<br>`:''}
+  ${K.totalLabel(o)}: ${o.total!=null?K.money(o.manual_total??o.total):'a confirmar'}</div>
   ${(lastOrder.lines).map(l=>lineHtml({...l,unit_price:l.unit_price,line_total:l.line_total},false,o)).join('')}${pixHtml(lastOrder)}
   <p><button type="button" class="btn noprint" id="trPrint">🖨 Imprimir pedido</button></p>`;
   $('#trBack').onclick=showList;
@@ -371,7 +425,7 @@ function renderTrack(){$('#app').innerHTML=`<h1>Acompanhar pedido</h1>
 function renderHelp(){$('#app').innerHTML=`<h1>Ajuda</h1>
  <h2>Atacado</h2><p>A partir de 6 peças, podendo misturar modelos, times, tamanhos e versões. O valor varia por modelo: quando definido pela loja, aparece na camisa; quando não, consulte no WhatsApp e o Pix só libera após a confirmação do total. Acima de 20 peças, preço ainda melhor — chama no WhatsApp pra negociar.</p>
  <h2>Tamanhos</h2><p>P, M, G, GG, 2XL, 3XL e 4XL conforme estoque de cada modelo. Sem medidas conferidas publicadas — tire a dúvida no WhatsApp antes de fechar.</p>
- <h2>Entrega e frete</h2><p>Frete e entrega/retirada são combinados no WhatsApp após o pedido. O total do site não inclui frete. Não prometemos prazo sem confirmar com você.</p>
+ <h2>Entrega e frete</h2><p>No fechamento você pode digitar seu CEP e ver as opções de envio com preço e prazo estimado, somando o frete no total. Se preferir, finalize sem calcular e combine entrega/retirada no WhatsApp. O endereço completo é sempre combinado no WhatsApp.</p>
  <h2>Pagamento</h2><p>Pix na tela do pedido, quando a loja tiver cadastrado a chave no painel. Confira favorecido e valor no app do banco.</p>
  <h2>Trocas</h2><p>Fale no WhatsApp da loja para combinar; não há regra automática publicada aqui.</p>
  <p><a href="${waLink('Olá! Preciso de ajuda com um pedido/camisa.')}" target="_blank" rel="noopener">Falar no WhatsApp ${C.whatsappDisplay}</a></p>`;}

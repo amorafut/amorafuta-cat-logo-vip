@@ -49,6 +49,11 @@ function appliedLabel(order,line){
  const items=(order&&(order.items||order.lines))||[];
  const qty=items.reduce((a,l)=>a+(Number(l.qty)||1),0);
  return qty>=6?'atacado':'varejo';}
+/* Frete: rótulo honesto do total conforme o pedido tem frete cotado ou não. */
+function shippingOf(order){const p=order&&order.shipping_price;
+ return p!=null&&Number(p)>=0&&order.shipping_service
+  ?{price:Number(p),service:String(order.shipping_service),cep:order.shipping_cep||''}:null;}
+function totalLabel(order){return shippingOf(order)?'Total (com frete)':'Total sem frete';}
 function crc16(str){let crc=0xFFFF;for(let i=0;i<str.length;i++){crc^=str.charCodeAt(i)<<8;
  for(let j=0;j<8;j++)crc=(crc&0x8000)?((crc<<1)^0x1021):(crc<<1);crc&=0xFFFF;}
  return crc.toString(16).toUpperCase().padStart(4,'0');}
@@ -130,5 +135,5 @@ function checkScan(items,code,checked){const alvo=normLabelCode(code);
   if(((checked||{})[i]||0)<(l.qty||1))return{ok:true,index:i,item:l,
    done:((checked||{})[i]||0)+1>=(l.qty||1)};}
  return{ok:false,reason:achou?'ja-conferido':'fora-do-pedido'};}
-const api={SIZES,normalizeStock,stockOf,RETAIL_SUGGESTION,norm,parsePrice,money,validatePhoneBR,validateProduct,priceCart,appliedLabel,pixPayload,validatePixPayload,crc16,idempotencyKey,dashboard,nextSku,labelCode,stockAdditions,CODE128_PATTERNS,code128Values,code128Modules,expandLabels,stockLabelGroups,labelsPerA4Sheet,normLabelCode,checkScan};
+const api={SIZES,normalizeStock,stockOf,RETAIL_SUGGESTION,norm,parsePrice,money,validatePhoneBR,validateProduct,priceCart,appliedLabel,shippingOf,totalLabel,pixPayload,validatePixPayload,crc16,idempotencyKey,dashboard,nextSku,labelCode,stockAdditions,CODE128_PATTERNS,code128Values,code128Modules,expandLabels,stockLabelGroups,labelsPerA4Sheet,normLabelCode,checkScan};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;g.AmoraCore=api;})(typeof window!=='undefined'?window:globalThis);

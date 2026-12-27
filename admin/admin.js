@@ -453,7 +453,8 @@ function renderOrders(){$('#tabOut').innerHTML=`<h1 class="page">Pedidos e venda
   $('#oSummary').textContent=found.length+' registros · '+K.money(conf)+' confirmados';
   $('#oList').innerHTML=found.map(o=>`<div class="ocard"><h3>${esc(o.code)}</h3>
   <div class="mut">${esc(o.customer_name||'')} · ${esc(o.type)} · ${esc(statusLabel(o.status))} · ${new Date(o.created_at).toLocaleString('pt-BR')}</div>
-  <div>Total sem frete: <strong>${o.total!=null||o.manual_total!=null?K.money(o.manual_total??o.total):'a confirmar (ref. varejo '+K.money(o.reference_total||0)+')'}</strong></div>
+  ${K.shippingOf(o)?`<div class="mut">Frete: ${esc(o.shipping_service)} · CEP ${esc(o.shipping_cep||'')} · ${K.money(o.shipping_price)}</div>`:''}
+  <div>${K.totalLabel(o)}: <strong>${o.total!=null||o.manual_total!=null?K.money(o.manual_total??o.total):'a confirmar (ref. varejo '+K.money(o.reference_total||0)+')'}</strong></div>
   ${(o.items||o.lines||[]).map(l=>`<div class="mut">${l.image_url?`<img src="${esc(l.image_url)}" alt="" style="width:28px;height:36px;object-fit:cover;vertical-align:middle;border-radius:6px"> `:''}${esc(l.title)} · ${esc(l.type||'')} · tam. ${esc(l.size)} · ${l.qty} × ${K.money(l.unit_price)} (${esc(K.appliedLabel(o,l))})</div>`).join('')}
   <div class="pactions">
   ${o.phone?`<a class="btn ghost small" target="_blank" rel="noopener" href="https://wa.me/${esc(String(o.phone).replace(/\D/g,''))}">WhatsApp cliente</a>`:''}
@@ -462,8 +463,8 @@ function renderOrders(){$('#tabOut').innerHTML=`<h1 class="page">Pedidos e venda
   <p class="mut">Quando um cliente fechar na loja, o pedido aparece aqui. Você também pode registrar uma venda manual.</p></div>`;
   $('#oList').querySelectorAll('[data-act]').forEach(b=>b.onclick=()=>manageOrder(orders.find(o=>String(o.id)===b.dataset.act)));};
  ['oSearch','oStatusF','oTypeF'].forEach(id=>$('#'+id).oninput=list);list();
- $('#csv').onclick=()=>{const rows=[['codigo','data','cliente','telefone','email','tipo','status','total_sem_frete'],
-  ...orders.map(o=>[o.code,o.created_at,o.customer_name||'',o.phone||'',o.email||'',o.type,o.status,o.manual_total??o.total??''])];
+ $('#csv').onclick=()=>{const rows=[['codigo','data','cliente','telefone','email','tipo','status','frete_servico','frete_cep','frete_valor','total'],
+  ...orders.map(o=>[o.code,o.created_at,o.customer_name||'',o.phone||'',o.email||'',o.type,o.status,o.shipping_service||'',o.shipping_cep||'',o.shipping_price??'',o.manual_total??o.total??''])];
   const csv=rows.map(r=>r.map(c=>'"'+String(c).replace(/"/g,'""').replace(/^([=+\-@])/,"'$1")+'"').join(';')).join('\n');
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv'}));
   a.download='amora-fut-pedidos.csv';a.click();};
@@ -502,13 +503,14 @@ async function printOrder(o){let items=o.items||o.lines||[];
    <td>${esc(l.title||'')}${l.sku?`<br><small>${esc(l.sku)}</small>`:''}</td>
    <td>${esc(l.type||'')}</td><td>${esc(l.size||'')}</td><td>${l.qty||1}</td>
    <td>${K.money(l.unit_price)}<br><small>(${esc(K.appliedLabel(o,l))})</small></td><td>${K.money(l.line_total??(l.qty||1)*(l.unit_price||0))}</td></tr>`).join('')}</tbody></table>
-  <p class="print-total">Total sem frete: <strong>${total!=null?K.money(total):'a confirmar (ref. varejo '+K.money(o.reference_total||0)+')'}</strong></p>
-  <p>Frete/entrega a combinar no WhatsApp.</p></div>`;
+  ${K.shippingOf(o)?`<p>Frete (${esc(o.shipping_service)} · CEP ${esc(o.shipping_cep||'')}): ${K.money(o.shipping_price)}</p>`:''}
+  <p class="print-total">${K.totalLabel(o)}: <strong>${total!=null?K.money(total):'a confirmar (ref. varejo '+K.money(o.reference_total||0)+')'}</strong></p>
+  <p>${K.shippingOf(o)?'Endereço completo combinado no WhatsApp.':'Frete/entrega a combinar no WhatsApp.'}</p></div>`;
  toast('Pedido pronto para imprimir.');
  setTimeout(()=>window.print(),60);}
 function manageOrder(o){$('#oForm').innerHTML=`<div class="card"><h2>${esc(o.code)} — ${esc(statusLabel(o.status))}</h2>
  ${o.status==='aguardando_confirmacao_valor'?`<form id="mt"><div class="notice warn">
- Atacado sem valor definido: salve o <strong>total final combinado no WhatsApp (sem frete)</strong> para liberar Pix e confirmação.
+ Atacado sem valor definido: salve o <strong>total final combinado no WhatsApp${K.shippingOf(o)?' (já incluindo o frete de '+K.money(o.shipping_price)+')':' (sem frete)'}</strong> para liberar Pix e confirmação.
  <div class="field"><label>Total final (R$)</label><input name="manual_total" inputmode="decimal" required></div>
  <div class="field"><label>Detalhe do combinado (opcional)</label><input name="manual_note"></div>
  <button class="btn">Salvar total final</button></div></form>`:''}
