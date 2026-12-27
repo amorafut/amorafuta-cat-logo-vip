@@ -349,7 +349,7 @@ function renderHelp(){$('#app').innerHTML=`<h1>Ajuda</h1>
  <p><a href="${waLink('Olá! Preciso de ajuda com um pedido/camisa.')}" target="_blank" rel="noopener">Falar no WhatsApp ${C.whatsappDisplay}</a></p>`;}
 function renderFavs(){const l=products.filter(p=>favs.includes(p.id));
  $('#app').innerHTML=`<h1>Favoritos</h1><div class="grid">${l.map(card).join('')||'<p class="notice">Nenhuma camisa favoritada ainda.</p>'}</div>`;bindCards($('#app'));}
-function render(){document.body.classList.toggle('is-checkout',view.name==='checkout');
+function render(){if(location.hash)history.replaceState(null,'',location.pathname+location.search);document.body.classList.toggle('is-checkout',view.name==='checkout');
  ({home:renderHome,catalog:renderCatalog,cart:renderCart,checkout:renderCheckout,
  order:renderOrder,track:renderTrack,help:renderHelp,favs:renderFavs}[view.name]||renderHome)();}
 async function load(){
@@ -366,7 +366,7 @@ async function load(){
  const cats=[['Início','home'],['Destaques','destaques'],
   ...['Torcedor','Jogador','Retrô'].map(t=>[`${t} ${avail.filter(p=>p.type===t).length}`,'type|'+t]),
   ...navCats.map(c=>[`${c} ${avail.filter(p=>p.category===c).length}`,'category|'+c]),
-  ['Atacado 6+','help'],['Acompanhar pedido','track'],['Ajuda','help'],['Área da loja','admin']];
+  ['Atacado 6+','help'],['Ajuda','help'],['Área da loja','admin']];
  const paintNav=()=>{$('#catNav').innerHTML=cats.map(([label,act])=>{
    const active=(act==='home'&&view.name==='home')||(act==='destaques'&&view.featured)
     ||(act.startsWith('type|')&&view.type===act.slice(5))
@@ -386,10 +386,13 @@ async function load(){
  if(h==='acompanhar')view={name:'track'};else if(h==='ajuda')view={name:'help'};
  render();}
 $('#searchForm').onsubmit=e=>{e.preventDefault();view={name:'catalog',q:$('#q').value.trim()};render();};
-$('#cartBtn').onclick=()=>{view={name:'cart'};render();};
+$('#cartFloat').onclick=()=>{view={name:'cart'};render();window.scrollTo(0,0);};
+$('#trackBtn').onclick=()=>{view={name:'track'};render();window.scrollTo(0,0);};
+document.querySelector('.logo').onclick=e=>{e.preventDefault();view={name:'home'};render();window.scrollTo(0,0);};
 $('#favBtn').onclick=()=>{view={name:'favs'};render();};
 document.querySelectorAll('.bottombar [data-go]').forEach(b=>b.onclick=()=>{const g=b.dataset.go;
  if(g==='inicio')view={name:'home'};if(g==='favoritos')view={name:'favs'};if(g==='sacola')view={name:'cart'};
  if(g==='buscar'){$('#q').focus();return;}render();window.scrollTo(0,0);});
+window.addEventListener('hashchange',()=>{const h=location.hash.replace('#','');if(h==='ajuda')view={name:'help'};else if(h==='acompanhar')view={name:'track'};else if(h==='inicio'||h==='main')view={name:'home'};else return;render();window.scrollTo(0,0);});
 window.addEventListener('beforeunload',e=>{if(cart.length&&view.name==='checkout'){e.preventDefault();}});
 load();
