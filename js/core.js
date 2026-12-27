@@ -54,6 +54,25 @@ function shippingOf(order){const p=order&&order.shipping_price;
  return p!=null&&Number(p)>=0&&order.shipping_service
   ?{price:Number(p),service:String(order.shipping_service),cep:order.shipping_cep||''}:null;}
 function totalLabel(order){return shippingOf(order)?'Total (com frete)':'Total sem frete';}
+/* Desconto em R$ (valor fixo, nunca porcentagem), definido só pelo painel.
+   Base = manual_total ?? total (itens + frete quando houver). Total final
+   = max(0, base - desconto). Sem desconto, tudo igual a antes. */
+const round2=v=>Math.round(v*100)/100;
+function discountOf(order){const d=Number(order&&order.discount_amount);
+ return isFinite(d)&&d>0?round2(d):0;}
+function orderBase(order){if(!order)return null;
+ const b=order.manual_total!==null&&order.manual_total!==undefined?order.manual_total:order.total;
+ return b===null||b===undefined?null:round2(Number(b)||0);}
+function orderTotal(order){const b=orderBase(order);
+ return b===null?null:Math.max(0,round2(b-discountOf(order)));}
+function effectiveDiscount(order){const b=orderBase(order);
+ return b===null?discountOf(order):Math.min(discountOf(order),b);}
+function paymentLabel(order){if(!order||!order.payment_method)return null;
+ if(order.payment_method==='cartao_mercado_pago'){
+  const n=Number(order.payment_installments)||1;
+  const st={approved:'aprovado',in_process:'em análise',pending:'pendente',rejected:'recusado'}[order.mp_payment_status]||order.mp_payment_status||'';
+  return 'Cartão de crédito (Mercado Pago) · '+n+'x'+(st?' · '+st:'');}
+ return order.payment_method;}
 function crc16(str){let crc=0xFFFF;for(let i=0;i<str.length;i++){crc^=str.charCodeAt(i)<<8;
  for(let j=0;j<8;j++)crc=(crc&0x8000)?((crc<<1)^0x1021):(crc<<1);crc&=0xFFFF;}
  return crc.toString(16).toUpperCase().padStart(4,'0');}
@@ -73,8 +92,8 @@ function idempotencyKey(items,phone){let ph=String(phone).replace(/\D/g,'');if(p
 function dashboard(orders){const seen=new Set();let revenue=0,count=0,pending=0;
  for(const o of orders){if(seen.has(o.id))continue;seen.add(o.id);
   if(['pagamento_confirmado','em_preparacao','enviado','entregue'].includes(o.status)){
-   const v=o.manual_total!==null&&o.manual_total!==undefined?Number(o.manual_total):Number(o.total||0);
-   if(v>0){revenue+=v;count++;}}
+   const v=orderTotal(o);
+   if(v!==null){revenue+=v;count++;}}
   else if(o.status!=='cancelado')pending++;}
  return{revenue:Math.round(revenue*100)/100,confirmed_orders:count,pending_orders:pending};}
 function nextSku(products){let max=0;for(const p of products){const m=/^AF-(\d+)$/.exec(p.sku||'');if(m)max=Math.max(max,+m[1]);}
@@ -135,5 +154,5 @@ function checkScan(items,code,checked){const alvo=normLabelCode(code);
   if(((checked||{})[i]||0)<(l.qty||1))return{ok:true,index:i,item:l,
    done:((checked||{})[i]||0)+1>=(l.qty||1)};}
  return{ok:false,reason:achou?'ja-conferido':'fora-do-pedido'};}
-const api={SIZES,normalizeStock,stockOf,RETAIL_SUGGESTION,norm,parsePrice,money,validatePhoneBR,validateProduct,priceCart,appliedLabel,shippingOf,totalLabel,pixPayload,validatePixPayload,crc16,idempotencyKey,dashboard,nextSku,labelCode,stockAdditions,CODE128_PATTERNS,code128Values,code128Modules,expandLabels,stockLabelGroups,labelsPerA4Sheet,normLabelCode,checkScan};
+const api={SIZES,normalizeStock,stockOf,RETAIL_SUGGESTION,norm,parsePrice,money,validatePhoneBR,validateProduct,priceCart,appliedLabel,shippingOf,totalLabel,discountOf,orderBase,orderTotal,effectiveDiscount,paymentLabel,pixPayload,validatePixPayload,crc16,idempotencyKey,dashboard,nextSku,labelCode,stockAdditions,CODE128_PATTERNS,code128Values,code128Modules,expandLabels,stockLabelGroups,labelsPerA4Sheet,normLabelCode,checkScan};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;g.AmoraCore=api;})(typeof window!=='undefined'?window:globalThis);

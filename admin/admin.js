@@ -449,12 +449,14 @@ function renderOrders(){$('#tabOut').innerHTML=`<h1 class="page">Pedidos e venda
   const found=orders.filter(o=>(!q||K.norm([o.code,o.customer_name,o.phone].join(' ')).includes(q))
    &&(!st||o.status===st)&&(!ty||o.type===ty));
   const conf=found.filter(o=>CONFIRMED_STATUSES.includes(o.status))
-   .reduce((a,o)=>a+Number(o.manual_total??o.total??0),0);
+   .reduce((a,o)=>a+(K.orderTotal(o)??0),0);
   $('#oSummary').textContent=found.length+' registros · '+K.money(conf)+' confirmados';
   $('#oList').innerHTML=found.map(o=>`<div class="ocard"><h3>${esc(o.code)}</h3>
   <div class="mut">${esc(o.customer_name||'')} · ${esc(o.type)} · ${esc(statusLabel(o.status))} · ${new Date(o.created_at).toLocaleString('pt-BR')}</div>
   ${K.shippingOf(o)?`<div class="mut">Frete: ${esc(o.shipping_service)} · CEP ${esc(o.shipping_cep||'')} · ${K.money(o.shipping_price)}</div>`:''}
-  <div>${K.totalLabel(o)}: <strong>${o.total!=null||o.manual_total!=null?K.money(o.manual_total??o.total):'a confirmar (ref. varejo '+K.money(o.reference_total||0)+')'}</strong></div>
+  ${K.paymentLabel(o)?`<div class="mut">Pagamento: ${esc(K.paymentLabel(o))}</div>`:''}
+  ${K.effectiveDiscount(o)&&K.orderTotal(o)!=null?`<div class="mut">Subtotal: ${K.money(K.orderBase(o))} · <span style="color:#2e9e5b">Desconto: − ${K.money(K.effectiveDiscount(o))}</span></div>`:''}
+  <div>${K.totalLabel(o)}: <strong>${K.orderTotal(o)!=null?K.money(K.orderTotal(o)):'a confirmar (ref. varejo '+K.money(o.reference_total||0)+')'}</strong></div>
   ${(o.items||o.lines||[]).map(l=>`<div class="mut">${l.image_url?`<img src="${esc(l.image_url)}" alt="" style="width:28px;height:36px;object-fit:cover;vertical-align:middle;border-radius:6px"> `:''}${esc(l.title)} · ${esc(l.type||'')} · tam. ${esc(l.size)} · ${l.qty} × ${K.money(l.unit_price)} (${esc(K.appliedLabel(o,l))})</div>`).join('')}
   <div class="pactions">
   ${o.phone?`<a class="btn ghost small" target="_blank" rel="noopener" href="https://wa.me/${esc(String(o.phone).replace(/\D/g,''))}">WhatsApp cliente</a>`:''}
@@ -463,8 +465,8 @@ function renderOrders(){$('#tabOut').innerHTML=`<h1 class="page">Pedidos e venda
   <p class="mut">Quando um cliente fechar na loja, o pedido aparece aqui. Você também pode registrar uma venda manual.</p></div>`;
   $('#oList').querySelectorAll('[data-act]').forEach(b=>b.onclick=()=>manageOrder(orders.find(o=>String(o.id)===b.dataset.act)));};
  ['oSearch','oStatusF','oTypeF'].forEach(id=>$('#'+id).oninput=list);list();
- $('#csv').onclick=()=>{const rows=[['codigo','data','cliente','telefone','email','tipo','status','frete_servico','frete_cep','frete_valor','total'],
-  ...orders.map(o=>[o.code,o.created_at,o.customer_name||'',o.phone||'',o.email||'',o.type,o.status,o.shipping_service||'',o.shipping_cep||'',o.shipping_price??'',o.manual_total??o.total??''])];
+ $('#csv').onclick=()=>{const rows=[['codigo','data','cliente','telefone','email','tipo','status','frete_servico','frete_cep','frete_valor','pagamento','parcelas','subtotal','desconto','total_final'],
+  ...orders.map(o=>[o.code,o.created_at,o.customer_name||'',o.phone||'',o.email||'',o.type,o.status,o.shipping_service||'',o.shipping_cep||'',o.shipping_price??'',o.payment_method||'',o.payment_installments??'',K.orderBase(o)??'',K.effectiveDiscount(o)||0,K.orderTotal(o)??''])];
   const csv=rows.map(r=>r.map(c=>'"'+String(c).replace(/"/g,'""').replace(/^([=+\-@])/,"'$1")+'"').join(';')).join('\n');
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv'}));
   a.download='amora-fut-pedidos.csv';a.click();};
@@ -472,14 +474,19 @@ function renderOrders(){$('#tabOut').innerHTML=`<h1 class="page">Pedidos e venda
   <div class="field"><label>Cliente</label><input name="name" required></div>
   <div class="field"><label>Telefone</label><input name="phone" inputmode="tel"></div>
   <div class="field"><label>Valor total sem frete (R$)</label><input name="total" inputmode="decimal" required></div>
+  <div class="field"><label>Desconto (R$, opcional)</label><input name="discount" inputmode="decimal" placeholder="0,00"><span class="mut" id="mfFinal"></span></div>
   <div class="field"><label>Data</label><input name="date" type="date" max="${new Date().toISOString().slice(0,10)}" required></label></div>
   <div class="field"><label>Descrição</label><input name="desc" placeholder="Ex.: Fortaleza Torcedor M"></div>
   <p class="err" id="mfErr"></p><button class="btn">Registrar venda manual (pagamento confirmado)</button></form></div>`;
+  $('#mf').oninput=()=>{const f=new FormData($('#mf'));const t=K.parsePrice(f.get('total'))||0;
+   const d=Math.min(t,Math.max(0,K.parsePrice(f.get('discount'))||0));
+   $('#mfFinal').textContent=t>0?'Total final: '+K.money(Math.max(0,t-d)):'';};
   $('#mf').onsubmit=async e=>{e.preventDefault();const f=new FormData(e.target);
    const total=K.parsePrice(f.get('total'));if(!(total>0))return $('#mfErr').textContent='Informe o valor.';
+   const discount=Math.min(total,Math.max(0,K.parsePrice(f.get('discount'))||0));
    if(f.get('date')>new Date().toISOString().slice(0,10))return $('#mfErr').textContent='Data futura não é permitida.';
    const row={code:'MANUAL-'+Date.now().toString(36).toUpperCase(),customer_name:f.get('name'),
-    phone:f.get('phone'),email:'',type:'manual',status:'pagamento_confirmado',total,
+    phone:f.get('phone'),email:'',type:'manual',status:'pagamento_confirmado',total,discount_amount:discount,
     created_at:new Date(f.get('date')+'T12:00:00').toISOString(),
     items:[{title:f.get('desc')||'Venda manual',type:'',size:'-',qty:1,unit_price:total,line_total:total}]};
    if(C.demo){orders.unshift({id:'demo-'+Date.now(),...row});saveDemo();render();}
@@ -487,7 +494,7 @@ function renderOrders(){$('#tabOut').innerHTML=`<h1 class="page">Pedidos e venda
     catch(err){$('#mfErr').textContent=err.message;}}};};}
 async function printOrder(o){let items=o.items||o.lines||[];
  if(!items.length&&!C.demo&&token){try{items=await AmoraDB.adminList(token,'order_items','&order_id=eq.'+o.id);o.items=items;}catch(e){}}
- const total=o.manual_total??o.total;
+ const total=K.orderTotal(o);
  let area=$('#printArea');
  if(!area){area=document.createElement('div');area.id='printArea';document.body.appendChild(area);}
  area.className='printing-order';
@@ -504,16 +511,24 @@ async function printOrder(o){let items=o.items||o.lines||[];
    <td>${esc(l.type||'')}</td><td>${esc(l.size||'')}</td><td>${l.qty||1}</td>
    <td>${K.money(l.unit_price)}<br><small>(${esc(K.appliedLabel(o,l))})</small></td><td>${K.money(l.line_total??(l.qty||1)*(l.unit_price||0))}</td></tr>`).join('')}</tbody></table>
   ${K.shippingOf(o)?`<p>Frete (${esc(o.shipping_service)} · CEP ${esc(o.shipping_cep||'')}): ${K.money(o.shipping_price)}</p>`:''}
+  ${K.effectiveDiscount(o)&&total!=null?`<p>Subtotal: ${K.money(K.orderBase(o))}<br>Desconto: − ${K.money(K.effectiveDiscount(o))}</p>`:''}
   <p class="print-total">${K.totalLabel(o)}: <strong>${total!=null?K.money(total):'a confirmar (ref. varejo '+K.money(o.reference_total||0)+')'}</strong></p>
   <p>${K.shippingOf(o)?'Endereço completo combinado no WhatsApp.':'Frete/entrega a combinar no WhatsApp.'}</p></div>`;
  toast('Pedido pronto para imprimir.');
  setTimeout(()=>window.print(),60);}
 function manageOrder(o){$('#oForm').innerHTML=`<div class="card"><h2>${esc(o.code)} — ${esc(statusLabel(o.status))}</h2>
  ${o.status==='aguardando_confirmacao_valor'?`<form id="mt"><div class="notice warn">
- Atacado sem valor definido: salve o <strong>total final combinado no WhatsApp${K.shippingOf(o)?' (já incluindo o frete de '+K.money(o.shipping_price)+')':' (sem frete)'}</strong> para liberar Pix e confirmação.
- <div class="field"><label>Total final (R$)</label><input name="manual_total" inputmode="decimal" required></div>
+ Atacado sem valor definido: salve o <strong>valor combinado no WhatsApp${K.shippingOf(o)?' (já incluindo o frete de '+K.money(o.shipping_price)+')':' (sem frete)'}</strong> para liberar Pix e confirmação. Se negociou desconto (ex.: acima de 20 peças), informe em R$ que ele sai do valor.
+ <div class="field"><label>Valor combinado (R$)</label><input name="manual_total" inputmode="decimal" required></div>
+ <div class="field"><label>Desconto (R$, opcional)</label><input name="discount" inputmode="decimal" placeholder="0,00" value="${K.discountOf(o)?String(K.discountOf(o)).replace('.',','):''}"><span class="mut" id="mtFinal"></span></div>
  <div class="field"><label>Detalhe do combinado (opcional)</label><input name="manual_note"></div>
  <button class="btn">Salvar total final</button></div></form>`:''}
+ ${o.status==='aguardando_confirmacao_valor'?'':(CONFIRMED_STATUSES.includes(o.status)||o.status==='cancelado'
+  ?`<p class="mut">Desconto: ${K.effectiveDiscount(o)?K.money(K.effectiveDiscount(o))+' aplicado. ':''}Pedido já pago/cancelado não muda de valor aqui — se combinou desconto depois, acerte direto com o cliente.</p>`
+  :`<form id="df"><div class="field"><label>Desconto (R$)</label>
+   <input name="discount" inputmode="decimal" placeholder="0,00" value="${K.discountOf(o)?String(K.discountOf(o)).replace('.',','):''}">
+   <span class="mut" id="dfFinal"></span></div>
+   <button class="btn ghost">Salvar desconto</button></form>`)}
  <div class="field"><label>Status</label><select id="oStatus">
  ${(o.status==='aguardando_confirmacao_valor'?['aguardando_confirmacao_valor']:[])
   .concat(['pedido_recebido','aguardando_pagamento','pagamento_confirmado','em_preparacao','enviado','entregue','cancelado'])
@@ -545,11 +560,27 @@ function manageOrder(o){$('#oForm').innerHTML=`<div class="card"><h2>${esc(o.cod
    ?'Essa peça já foi conferida neste pedido.'
    :'Peça errada: esse código não é deste pedido.')+'</span>';
   drawScan();$('#scanCode').focus();};
- const mt=$('#mt');if(mt)mt.onsubmit=async e=>{e.preventDefault();const f=new FormData(e.target);
-  const v=K.parsePrice(f.get('manual_total'));if(!(v>0))return $('#oErr').textContent='Informe o total final.';
-  if(C.demo){o.manual_total=v;o.manual_note=f.get('manual_note');o.status='aguardando_pagamento';saveDemo();render();}
-  else{try{await AmoraDB.rpc(token,'set_manual_total',{p_order_id:o.id,p_total:v,p_note:f.get('manual_note')});await loadAll();}
-   catch(err){$('#oErr').textContent=err.message;}}};
+ const preview=(base,d,el)=>{if(el)el.textContent=base!=null&&base>0
+  ?'Subtotal '+K.money(base)+' − desconto '+K.money(Math.min(base,Math.max(0,d||0)))+' = total final '+K.money(Math.max(0,base-Math.max(0,d||0))):'';};
+ const mt=$('#mt');if(mt){const upd=()=>{const f=new FormData(mt);
+   preview(K.parsePrice(f.get('manual_total')),K.parsePrice(f.get('discount'))||0,$('#mtFinal'));};
+  mt.oninput=upd;upd();
+  mt.onsubmit=async e=>{e.preventDefault();const f=new FormData(e.target);
+  const v=K.parsePrice(f.get('manual_total'));if(!(v>0))return $('#oErr').textContent='Informe o valor combinado.';
+  const d=Math.min(v,Math.max(0,K.parsePrice(f.get('discount'))||0));
+  if(C.demo){o.manual_total=v;o.total=v;o.discount_amount=d;o.manual_note=f.get('manual_note');o.status='aguardando_pagamento';saveDemo();render();}
+  else{try{await AmoraDB.rpc(token,'set_manual_total',{p_order_id:o.id,p_total:v,p_note:f.get('manual_note')});
+    if(d>0)await AmoraDB.rpc(token,'set_discount',{p_order_id:o.id,p_discount:d});
+    await loadAll();}
+   catch(err){$('#oErr').textContent=err.message;}}};}
+ const df=$('#df');if(df){const upd=()=>preview(K.orderBase(o),K.parsePrice(new FormData(df).get('discount'))||0,$('#dfFinal'));
+  df.oninput=upd;upd();
+  df.onsubmit=async e=>{e.preventDefault();
+  const d=Math.max(0,K.parsePrice(new FormData(df).get('discount'))||0);
+  if(C.demo){o.discount_amount=Math.min(K.orderBase(o)??d,d);saveDemo();render();toast('Desconto salvo ✓');}
+  else{try{await AmoraDB.rpc(token,'set_discount',{p_order_id:o.id,p_discount:d});
+    toast('Desconto salvo ✓ O Pix/cartão já cobram o total final.');await loadAll();}
+   catch(err){$('#oErr').textContent=err.message;}}}}
  $('#oSave').onclick=async()=>{const s=$('#oStatus').value;
   if(o.status==='aguardando_confirmacao_valor'&&s!=='cancelado')
    return $('#oErr').textContent='Salve primeiro o total final combinado.';

@@ -315,7 +315,8 @@ function pixHtml(order){const s=settings;
  if(order.status==='aguardando_confirmacao_valor')
   return `<div class="notice warn"><strong>Pix bloqueado por enquanto.</strong> A loja confirma o valor final no WhatsApp; depois disso o Pix é liberado aqui e no acompanhamento.</div>`;
  if(!s||!s.pix_key)return `<div class="notice warn"><strong>Chave Pix a cadastrar pela loja.</strong> Ainda não há Pix configurado — não pague nenhuma chave recebida por outro canal sem confirmar no WhatsApp oficial.<br><button class="btn" disabled>Copiar Pix (indisponível)</button></div>`;
- const amount=order.manual_total??order.total;
+ const amount=K.orderTotal(order);
+ if(amount!==null&&amount<=0)return `<div class="notice"><strong>Total zerado pelo desconto da loja.</strong> Não há nada a pagar neste pedido — a loja confirma a etapa no WhatsApp.</div>`;
  const payload=K.pixPayload({key:s.pix_key,name:s.pix_name,city:s.pix_city,amount,txid:order.code});
  if(!payload)return `<div class="notice warn">Pix ainda não configurado por completo pela loja.</div>`;
  return `<div class="notice"><h3>Pagar com Pix — ${K.money(amount)}</h3>
@@ -325,8 +326,72 @@ function pixHtml(order){const s=settings;
  <button class="btn" id="copyPix">Copiar código Pix</button>
  <p class="mut">Se o QR não carregar, use o copia e cola acima — é o mesmo pagamento.</p></div>
  <script>/* QR opcional via biblioteca, se disponível */<\/script>`;}
+
+/* Pagamento: Pix (atual) ou cartão via Mercado Pago (Brick hospedado por
+   eles: número do cartão nunca passa pelo nosso código). Sem Public Key
+   configurada, mostra só o Pix, como antes. */
+function payHtml(order){
+ const payable=['aguardando_pagamento','pedido_recebido'].includes(order.status)
+  &&K.orderTotal(order)>0&&!order.demo;
+ if(!payable||!C.mpPublicKey)return pixHtml(order);
+ const amount=K.orderTotal(order);
+ return `<div class="notice"><h3>Como você quer pagar? — ${K.money(amount)}</h3>
+ <div style="display:flex;gap:8px;margin-bottom:10px">
+  <button type="button" class="btn ghost small" id="payTabPix" aria-pressed="true">Pix</button>
+  <button type="button" class="btn ghost small" id="payTabCard" aria-pressed="false">Cartão de crédito</button></div>
+ <div id="payPix">${pixHtml(order)}</div>
+ <div id="payCard" hidden>
+  <p class="mut">Parcele no cartão pelo Mercado Pago. Os dados do cartão vão direto para o Mercado Pago, sem passar pela loja.</p>
+  <div id="cardBrick"></div><p class="err" id="cardErr"></p><p class="mut" id="cardMsg"></p>
+ </div></div>`;}
+let brickController=null;
+function bindPay(order){
+ const tabPix=$('#payTabPix'),tabCard=$('#payTabCard');
+ if(!tabPix||!tabCard)return;
+ const show=card=>{$('#payPix').hidden=card;$('#payCard').hidden=!card;
+  tabPix.setAttribute('aria-pressed',String(!card));
+  tabCard.setAttribute('aria-pressed',String(card));
+  if(card)mountBrick(order);};
+ tabPix.onclick=()=>show(false);
+ tabCard.onclick=()=>show(true);}
+function mountBrick(order){
+ const box=$('#cardBrick');if(!box||box.dataset.mounted)return;
+ box.dataset.mounted='1';
+ const amount=K.orderTotal(order);
+ const start=()=>{try{
+   const mp=new MercadoPago(C.mpPublicKey,{locale:'pt-BR'});
+   mp.bricks().create('cardPayment','cardBrick',{
+    initialization:{amount,payer:{email:order.email||''}},
+    customization:{paymentMethods:{maxInstallments:12,types:{included:['credit_card']}},
+     visual:{style:{theme:'dark'}}},
+    callbacks:{
+     onReady:()=>{},
+     onError:()=>{$('#cardErr').textContent='Não foi possível carregar o pagamento com cartão. Pague no Pix ou tente de novo.';},
+     onSubmit:cardData=>new Promise((resolve,reject)=>{
+      AmoraDB.payCard(order.code,order.email,cardData).then(r=>{
+       if(r.resultado==='aprovado'){order.status='pagamento_confirmado';
+        $('#payCard').innerHTML='<p><strong>✓ Pagamento aprovado!</strong> Pedido confirmado. Acompanhe pelo seu e-mail.</p>';
+        toast('Pagamento aprovado ✓');}
+       else if(r.resultado==='pendente'){$('#cardMsg').textContent=r.mensagem;}
+       else{$('#cardErr').textContent=r.mensagem+' Você também pode pagar no Pix.';}
+       resolve();
+      }).catch(e=>{$('#cardErr').textContent='Não foi possível pagar agora: '+e.message+' Tente outro cartão ou pague no Pix.';reject();});
+     })}}).then(c=>{brickController=c;}).catch(()=>{
+      $('#cardErr').textContent='Não foi possível carregar o pagamento com cartão. Pague no Pix.';});
+  }catch(e){$('#cardErr').textContent='Pagamento com cartão indisponível agora. Pague no Pix.';}};
+ if(window.MercadoPago)start();
+ else{const sc=document.createElement('script');sc.src='https://sdk.mercadopago.com/js/v2';
+  sc.onload=start;
+  sc.onerror=()=>{$('#cardErr').textContent='Não foi possível carregar o Mercado Pago. Pague no Pix.';};
+  document.head.appendChild(sc);}}
+
+/* Linhas de valores: só mostra subtotal/desconto quando há desconto. */
+function totalsHtml(o){const base=K.orderBase(o),d=K.effectiveDiscount(o),t=K.orderTotal(o);
+ if(t===null)return `${K.totalLabel(o)}: <strong>a confirmar no WhatsApp</strong>`;
+ if(!d)return `${K.totalLabel(o)}: <strong>${K.money(t)}</strong>`;
+ return `Subtotal: ${K.money(base)}<br><span style="color:#2e9e5b">Desconto: − ${K.money(d)}</span><br>${K.totalLabel(o)}: <strong>${K.money(t)}</strong>`;}
 async function printCustomerOrder(o){const items=o.lines||o.items||[];
- const total=o.manual_total??o.total;
+ const total=K.orderTotal(o);
  let area=document.getElementById('printArea');
  if(!area){area=document.createElement('div');area.id='printArea';document.body.appendChild(area);}
  area.className='printing-order';
@@ -341,6 +406,7 @@ async function printCustomerOrder(o){const items=o.lines||o.items||[];
    <td>${esc(l.type||'')}</td><td>${esc(l.size||'')}</td><td>${l.qty||1}</td>
    <td>${K.money(l.unit_price)}<br><small>(${esc(K.appliedLabel(o,l))})</small></td><td>${K.money(l.line_total??(l.qty||1)*(l.unit_price||0))}</td></tr>`).join('')}</tbody></table>
   ${K.shippingOf(o)?`<p>Frete (${esc(o.shipping_service)}${o.shipping_cep?' · CEP '+esc(o.shipping_cep):''}): ${K.money(o.shipping_price)}</p>`:''}
+  ${K.effectiveDiscount(o)&&total!=null?`<p>Subtotal: ${K.money(K.orderBase(o))}<br>Desconto: − ${K.money(K.effectiveDiscount(o))}</p>`:''}
   <p class="print-total">${K.totalLabel(o)}: <strong>${total!=null?K.money(total):'a confirmar no WhatsApp'}</strong></p>
   <p>${K.shippingOf(o)?'Endereço completo combinado no WhatsApp da loja.':'Frete/entrega a combinar no WhatsApp da loja.'}</p></div>`;
  document.body.classList.add('printing-order');
@@ -355,22 +421,24 @@ function renderOrder(){const o=lastOrder;if(!o){view={name:'home'};return render
  const msg=`Olá, Amora Fut! Fiz o pedido ${o.code} (${o.type}) pelo site.\n`+
   (o.lines||[]).map(l=>`- ${l.title} (${l.type||''}) tam. ${l.size}: ${l.qty} × ${K.money(l.unit_price)} = ${K.money(l.line_total)}`).join('\n')+
   (K.shippingOf(o)?`\nFrete (${o.shipping_service}): ${K.money(o.shipping_price)}`:'')+
-  `\n${K.totalLabel(o)}: ${o.total!=null?K.money(o.manual_total??o.total):'a confirmar'}\nNome: ${o.customer_name||''}\n`+
+  (K.effectiveDiscount(o)?`\nSubtotal: ${K.money(K.orderBase(o))}\nDesconto: − ${K.money(K.effectiveDiscount(o))}`:'')+
+  `\n${K.totalLabel(o)}: ${K.orderTotal(o)!=null?K.money(K.orderTotal(o)):'a confirmar'}\nNome: ${o.customer_name||''}\n`+
   (K.shippingOf(o)?'Vou passar o endereço completo.':'Quero combinar o frete/entrega.');
  $('#app').innerHTML=`<h1>Pedido registrado ✓</h1>
  ${o.demo?'<p class="notice warn"><strong>Demonstração:</strong> este pedido só existe neste aparelho.</p>':''}
  <div class="notice"><strong>Código: ${esc(o.code)}</strong><br>Tipo: ${esc(o.type)} · Status: ${esc(statusLabel(o.status))}<br>
  Data: ${new Date(o.created_at).toLocaleString('pt-BR')}<br>
  ${K.shippingOf(o)?`Frete (${esc(o.shipping_service)}): ${K.money(o.shipping_price)}<br>`:''}
- ${K.totalLabel(o)}: <strong>${o.total!=null?K.money(o.manual_total??o.total):'a confirmar no WhatsApp'}</strong></div>
+ ${totalsHtml(o)}</div>
  ${o.shipping_pending?'<p class="notice warn">O frete calculado ainda não entrou neste total — combine o valor do envio no WhatsApp antes de pagar a diferença.</p>':''}
- ${(o.lines||[]).map(l=>lineHtml(l,false,o)).join('')}${pixHtml(o)}
+ ${(o.lines||[]).map(l=>lineHtml(l,false,o)).join('')}${payHtml(o)}
  <p><a class="btn wa" style="display:block;text-align:center;text-decoration:none" href="${waLink(msg)}" target="_blank" rel="noopener">Continuar no WhatsApp da loja</a></p>
  <p><button type="button" class="btn ghost noprint" id="printOrderBtn">🖨 Imprimir pedido / salvar PDF</button></p>
  <p class="mut">Guarde o código ${esc(o.code)}: acompanhe em “Acompanhar pedido” só com o seu e-mail.</p>`;
  const cp=$('#copyPix');if(cp)cp.onclick=async()=>{try{await navigator.clipboard.writeText($('#pixCode').value);toast('Código Pix copiado ✓');}
   catch(e){$('#pixCode').select();toast('Selecione e copie o código Pix.');}};
  $('#printOrderBtn').onclick=()=>printCustomerOrder(o);
+ bindPay(o);
  drawQr(o);}
 function drawQr(o){const el=$('#qr'),code=$('#pixCode');if(!el||!code)return;
  const s=document.createElement('script');
@@ -397,19 +465,20 @@ function renderTrack(){$('#app').innerHTML=`<h1>Acompanhar pedido</h1>
    <span class="oc-main"><strong>${esc(o.code)}</strong>
    <span class="mut">${pieces(o)} camisa(s) · ${esc(o.type||'')} · ${new Date(o.created_at).toLocaleDateString('pt-BR')}</span>
    <span class="oc-status">${esc(statusLabel(o.status))}</span></span>
-   <span class="oc-side"><strong>${o.total!=null?K.money(o.manual_total??o.total):'a confirmar'}</strong>
-   <span class="mut">${K.shippingOf(o)?'com frete':'sem frete'}</span><span class="oc-arrow" aria-hidden="true">›</span></span></button>`).join('');
+   <span class="oc-side"><strong>${K.orderTotal(o)!=null?K.money(K.orderTotal(o)):'a confirmar'}</strong>
+   <span class="mut">${K.shippingOf(o)?'com frete':'sem frete'}${K.effectiveDiscount(o)?' · desconto '+K.money(K.effectiveDiscount(o)):''}</span><span class="oc-arrow" aria-hidden="true">›</span></span></button>`).join('');
   $('#trOut').querySelectorAll('[data-tr]').forEach(b=>b.onclick=()=>showDetail(list[Number(b.dataset.tr)]));};
  const showDetail=o=>{lastOrder={...o,lines:o.items||o.lines||[]};
   $('#trOut').innerHTML=`<p><button type="button" class="btn ghost small" id="trBack">← Voltar aos meus pedidos</button></p>
   <div class="notice"><strong>${esc(o.code)}</strong> · ${esc(o.type)} · ${esc(statusLabel(o.status))}<br>
   Data: ${new Date(o.created_at).toLocaleString('pt-BR')}<br>
   ${K.shippingOf(o)?`Frete (${esc(o.shipping_service)}): ${K.money(o.shipping_price)}<br>`:''}
-  ${K.totalLabel(o)}: ${o.total!=null?K.money(o.manual_total??o.total):'a confirmar'}</div>
-  ${(lastOrder.lines).map(l=>lineHtml({...l,unit_price:l.unit_price,line_total:l.line_total},false,o)).join('')}${pixHtml(lastOrder)}
+  ${totalsHtml(o)}</div>
+  ${(lastOrder.lines).map(l=>lineHtml({...l,unit_price:l.unit_price,line_total:l.line_total},false,o)).join('')}${payHtml(lastOrder)}
   <p><button type="button" class="btn noprint" id="trPrint">🖨 Imprimir pedido</button></p>`;
   $('#trBack').onclick=showList;
   $('#trPrint').onclick=()=>printCustomerOrder(lastOrder);
+  bindPay(lastOrder);
   const cp=$('#copyPix');if(cp)cp.onclick=async()=>{await navigator.clipboard.writeText($('#pixCode').value).catch(()=>{});toast('Código Pix copiado ✓');};
   drawQr(lastOrder);window.scrollTo(0,0);};
  $('#tr').onsubmit=async e=>{e.preventDefault();const email=$('#trEmail').value.trim().toLowerCase();
@@ -426,7 +495,7 @@ function renderHelp(){$('#app').innerHTML=`<h1>Ajuda</h1>
  <h2>Atacado</h2><p>A partir de 6 peças, podendo misturar modelos, times, tamanhos e versões. O valor varia por modelo: quando definido pela loja, aparece na camisa; quando não, consulte no WhatsApp e o Pix só libera após a confirmação do total. Acima de 20 peças, preço ainda melhor — chama no WhatsApp pra negociar.</p>
  <h2>Tamanhos</h2><p>P, M, G, GG, 2XL, 3XL e 4XL conforme estoque de cada modelo. Sem medidas conferidas publicadas — tire a dúvida no WhatsApp antes de fechar.</p>
  <h2>Entrega e frete</h2><p>No fechamento você pode digitar seu CEP e ver as opções de envio com preço e prazo estimado, somando o frete no total. Se preferir, finalize sem calcular e combine entrega/retirada no WhatsApp. O endereço completo é sempre combinado no WhatsApp.</p>
- <h2>Pagamento</h2><p>Pix na tela do pedido, quando a loja tiver cadastrado a chave no painel. Confira favorecido e valor no app do banco.</p>
+ <h2>Pagamento</h2><p>Pix na tela do pedido ou cartão de crédito parcelado pelo Mercado Pago, quando a loja tiver ativado. No Pix, confira favorecido e valor no app do banco. Os dados do cartão vão direto para o Mercado Pago, sem passar pela loja.</p>
  <h2>Trocas</h2><p>Fale no WhatsApp da loja para combinar; não há regra automática publicada aqui.</p>
  <p><a href="${waLink('Olá! Preciso de ajuda com um pedido/camisa.')}" target="_blank" rel="noopener">Falar no WhatsApp ${C.whatsappDisplay}</a></p>`;}
 function renderFavs(){const l=products.filter(p=>favs.includes(p.id));

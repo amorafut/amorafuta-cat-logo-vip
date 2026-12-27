@@ -5,5 +5,8 @@ window.AMORA_CONFIG={
  supabasePublishableKey:'sb_publishable_erE3C809F94OQ3GOXx1t6A_mbchiASd',
  whatsapp:'5585998022643', whatsappDisplay:'+55 85 99802-2643',
  instagram:'@amorafutcamisas',
+ /* Public Key do Mercado Pago (pública, vai no navegador). Vazia = cartão
+    desligado, só Pix. Access token NUNCA aqui: secret no Supabase. */
+ mpPublicKey:'',
  demo:new URLSearchParams(location.search).get('demo')==='1'
 };
