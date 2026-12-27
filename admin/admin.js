@@ -454,7 +454,7 @@ function renderOrders(){$('#tabOut').innerHTML=`<h1 class="page">Pedidos e venda
   $('#oList').innerHTML=found.map(o=>`<div class="ocard"><h3>${esc(o.code)}</h3>
   <div class="mut">${esc(o.customer_name||'')} · ${esc(o.type)} · ${esc(statusLabel(o.status))} · ${new Date(o.created_at).toLocaleString('pt-BR')}</div>
   <div>Total sem frete: <strong>${o.total!=null||o.manual_total!=null?K.money(o.manual_total??o.total):'a confirmar (ref. varejo '+K.money(o.reference_total||0)+')'}</strong></div>
-  ${(o.items||o.lines||[]).map(l=>`<div class="mut">${l.image_url?`<img src="${esc(l.image_url)}" alt="" style="width:28px;height:36px;object-fit:cover;vertical-align:middle;border-radius:6px"> `:''}${esc(l.title)} · ${esc(l.type||'')} · tam. ${esc(l.size)} · ${l.qty} × ${K.money(l.unit_price)}</div>`).join('')}
+  ${(o.items||o.lines||[]).map(l=>`<div class="mut">${l.image_url?`<img src="${esc(l.image_url)}" alt="" style="width:28px;height:36px;object-fit:cover;vertical-align:middle;border-radius:6px"> `:''}${esc(l.title)} · ${esc(l.type||'')} · tam. ${esc(l.size)} · ${l.qty} × ${K.money(l.unit_price)} (${esc(K.appliedLabel(o,l))})</div>`).join('')}
   <div class="pactions">
   ${o.phone?`<a class="btn ghost small" target="_blank" rel="noopener" href="https://wa.me/${esc(String(o.phone).replace(/\D/g,''))}">WhatsApp cliente</a>`:''}
   <button class="btn navy small" data-act="${esc(o.id)}">Gerenciar</button></div></div>`).join('')
@@ -501,7 +501,7 @@ async function printOrder(o){let items=o.items||o.lines||[];
   <tbody>${items.map(l=>`<tr><td>${l.image_url?`<img src="${esc(l.image_url)}" alt="">`:''}</td>
    <td>${esc(l.title||'')}${l.sku?`<br><small>${esc(l.sku)}</small>`:''}</td>
    <td>${esc(l.type||'')}</td><td>${esc(l.size||'')}</td><td>${l.qty||1}</td>
-   <td>${K.money(l.unit_price)}</td><td>${K.money(l.line_total??(l.qty||1)*(l.unit_price||0))}</td></tr>`).join('')}</tbody></table>
+   <td>${K.money(l.unit_price)}<br><small>(${esc(K.appliedLabel(o,l))})</small></td><td>${K.money(l.line_total??(l.qty||1)*(l.unit_price||0))}</td></tr>`).join('')}</tbody></table>
   <p class="print-total">Total sem frete: <strong>${total!=null?K.money(total):'a confirmar (ref. varejo '+K.money(o.reference_total||0)+')'}</strong></p>
   <p>Frete/entrega a combinar no WhatsApp.</p></div>`;
  toast('Pedido pronto para imprimir.');

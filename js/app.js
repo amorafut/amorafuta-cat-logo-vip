@@ -207,8 +207,8 @@ function openDetail(id){const p=products.find(x=>x.id===id);if(!p)return;const p
   if(ex)ex.qty++;else cart.push({product_id:p.id,sku:p.sku,title:p.title,club:p.club,type:p.type,size,qty:1,
    retail_price:Number(p.retail_price),wholesale_price:p.wholesale_price,image_url:p.image_url||''});
   saveCart();d.close();toast('Camisa na sacola ✓');};}
-function lineHtml(l,editable){return `<div class="line">${l.image_url?`<img src="${esc(l.image_url)}" alt="">`:'<div class="ph">👕</div>'}
- <div style="flex:1"><strong>${esc(l.title)}</strong><div class="mut">${esc(l.type||'')} · Tamanho ${esc(l.size)} · ${l.qty} × ${K.money(l.unit_price)} (${esc(l.applied||'varejo')})</div>
+function lineHtml(l,editable,order){return `<div class="line">${l.image_url?`<img src="${esc(l.image_url)}" alt="">`:'<div class="ph">👕</div>'}
+ <div style="flex:1"><strong>${esc(l.title)}</strong><div class="mut">${esc(l.type||'')} · Tamanho ${esc(l.size)} · ${l.qty} × ${K.money(l.unit_price)} (${esc(K.appliedLabel(order,l))})</div>
  <strong>${K.money(l.line_total)}</strong></div>
  ${editable?`<div><button class="iconbtn" data-dec="${esc(l.product_id)}|${esc(l.size)}" aria-label="Diminuir">−</button>
  <button class="iconbtn" data-inc="${esc(l.product_id)}|${esc(l.size)}" aria-label="Aumentar">+</button>
@@ -220,14 +220,14 @@ function summaryHtml(pr){return `
  <p><strong>Total ${pr.blocked?'(a confirmar)':''}: ${pr.blocked?'—':K.money(pr.total)}</strong><br>
  <span class="mut">Frete a combinar no WhatsApp — não está incluído neste total e não é grátis.</span></p>`;}
 function renderCart(){const pr=K.priceCart(cart);
- $('#app').innerHTML=`<h1>Sacola</h1>${cart.length?pr.lines.map(l=>lineHtml(l,true)).join('')+summaryHtml(pr)+
+ $('#app').innerHTML=`<h1>Sacola</h1>${cart.length?pr.lines.map(l=>lineHtml(l,true,pr)).join('')+summaryHtml(pr)+
  `<button class="btn" id="goCheckout">Finalizar pedido</button>`:'<p class="notice">Sua sacola está vazia.</p>'}`;
  const op=(attr,fn)=>$('#app').querySelectorAll('['+attr+']').forEach(b=>b.onclick=()=>{const[id,size]=b.getAttribute(attr).split('|');
   const it=cart.find(i=>i.product_id===id&&i.size===size);fn(it);cart=cart.filter(i=>i.qty>0);saveCart();render();});
  op('data-inc',i=>i.qty++);op('data-dec',i=>i.qty--);op('data-del',i=>i.qty=0);
  const g=$('#goCheckout');if(g)g.onclick=()=>{view={name:'checkout'};render();window.scrollTo(0,0);};}
 function renderCheckout(){const pr=K.priceCart(cart);if(!cart.length){view={name:'cart'};return render();}
- $('#app').innerHTML=`<h1>Finalizar pedido</h1>${pr.lines.map(l=>lineHtml(l,true)).join('')}${summaryHtml(pr)}
+ $('#app').innerHTML=`<h1>Finalizar pedido</h1>${pr.lines.map(l=>lineHtml(l,true,pr)).join('')}${summaryHtml(pr)}
  <form id="ck" novalidate>
  <div class="field"><label for="ckName">Nome</label><input id="ckName" autocomplete="name" required></div>
  <div class="field"><label for="ckPhone">Telefone / WhatsApp (com DDD)</label><input id="ckPhone" inputmode="tel" autocomplete="tel" placeholder="85 99999-9999" required></div>
@@ -286,7 +286,7 @@ function renderOrder(){const o=lastOrder;if(!o){view={name:'home'};return render
  <div class="notice"><strong>Código: ${esc(o.code)}</strong><br>Tipo: ${esc(o.type)} · Status: ${esc(statusLabel(o.status))}<br>
  Data: ${new Date(o.created_at).toLocaleString('pt-BR')}<br>
  Total sem frete: <strong>${o.total!=null?K.money(o.manual_total??o.total):'a confirmar no WhatsApp'}</strong></div>
- ${(o.lines||[]).map(l=>lineHtml(l,false)).join('')}${pixHtml(o)}
+ ${(o.lines||[]).map(l=>lineHtml(l,false,o)).join('')}${pixHtml(o)}
  <p><a class="btn wa" style="display:block;text-align:center;text-decoration:none" href="${waLink(msg)}" target="_blank" rel="noopener">Continuar no WhatsApp da loja</a></p>
  <p><button class="btn ghost noprint" onclick="window.print()">Imprimir / salvar PDF</button></p>
  <p class="mut">Guarde o código ${esc(o.code)}: acompanhe em “Acompanhar pedido” só com o seu e-mail.</p>`;
@@ -326,7 +326,7 @@ function renderTrack(){$('#app').innerHTML=`<h1>Acompanhar pedido</h1>
   <div class="notice"><strong>${esc(o.code)}</strong> · ${esc(o.type)} · ${esc(statusLabel(o.status))}<br>
   Data: ${new Date(o.created_at).toLocaleString('pt-BR')}<br>
   Total sem frete: ${o.total!=null?K.money(o.manual_total??o.total):'a confirmar'}</div>
-  ${(lastOrder.lines).map(l=>lineHtml({...l,unit_price:l.unit_price,line_total:l.line_total},false)).join('')}${pixHtml(lastOrder)}`;
+  ${(lastOrder.lines).map(l=>lineHtml({...l,unit_price:l.unit_price,line_total:l.line_total},false,o)).join('')}${pixHtml(lastOrder)}`;
   $('#trBack').onclick=showList;
   const cp=$('#copyPix');if(cp)cp.onclick=async()=>{await navigator.clipboard.writeText($('#pixCode').value).catch(()=>{});toast('Código Pix copiado ✓');};
   drawQr(lastOrder);window.scrollTo(0,0);};

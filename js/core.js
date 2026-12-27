@@ -39,6 +39,16 @@ function priceCart(items){const qty=items.reduce((a,i)=>a+i.qty,0);const wholesa
   savings:blocked?0:Math.round(savings*100)/100,
   missing_for_wholesale:Math.max(0,6-qty),
   status:blocked?'aguardando_confirmacao_valor':'aguardando_pagamento'};}
+/* Rótulo do preço aplicado num item de pedido. Itens vindos do banco
+   (order_items) não guardam applied: deriva do tipo do pedido; sem tipo,
+   da quantidade total (6+ = atacado). Nunca assume varejo num atacado. */
+function appliedLabel(order,line){
+ if(line&&(line.applied==='atacado'||line.applied==='varejo'))return line.applied;
+ const type=typeof order==='string'?order:(order&&order.type);
+ if(type==='atacado'||type==='varejo')return type;
+ const items=(order&&(order.items||order.lines))||[];
+ const qty=items.reduce((a,l)=>a+(Number(l.qty)||1),0);
+ return qty>=6?'atacado':'varejo';}
 function crc16(str){let crc=0xFFFF;for(let i=0;i<str.length;i++){crc^=str.charCodeAt(i)<<8;
  for(let j=0;j<8;j++)crc=(crc&0x8000)?((crc<<1)^0x1021):(crc<<1);crc&=0xFFFF;}
  return crc.toString(16).toUpperCase().padStart(4,'0');}
@@ -120,5 +130,5 @@ function checkScan(items,code,checked){const alvo=normLabelCode(code);
   if(((checked||{})[i]||0)<(l.qty||1))return{ok:true,index:i,item:l,
    done:((checked||{})[i]||0)+1>=(l.qty||1)};}
  return{ok:false,reason:achou?'ja-conferido':'fora-do-pedido'};}
-const api={SIZES,normalizeStock,stockOf,RETAIL_SUGGESTION,norm,parsePrice,money,validatePhoneBR,validateProduct,priceCart,pixPayload,validatePixPayload,crc16,idempotencyKey,dashboard,nextSku,labelCode,stockAdditions,CODE128_PATTERNS,code128Values,code128Modules,expandLabels,stockLabelGroups,labelsPerA4Sheet,normLabelCode,checkScan};
+const api={SIZES,normalizeStock,stockOf,RETAIL_SUGGESTION,norm,parsePrice,money,validatePhoneBR,validateProduct,priceCart,appliedLabel,pixPayload,validatePixPayload,crc16,idempotencyKey,dashboard,nextSku,labelCode,stockAdditions,CODE128_PATTERNS,code128Values,code128Modules,expandLabels,stockLabelGroups,labelsPerA4Sheet,normLabelCode,checkScan};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;g.AmoraCore=api;})(typeof window!=='undefined'?window:globalThis);
