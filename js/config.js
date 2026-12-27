@@ -7,6 +7,6 @@ window.AMORA_CONFIG={
  instagram:'@amorafutcamisas',
  /* Public Key do Mercado Pago (pública, vai no navegador). Vazia = cartão
     desligado, só Pix. Access token NUNCA aqui: secret no Supabase. */
- mpPublicKey:'',
+ mpPublicKey:'APP_USR-5249b86d-1a67-4330-9ece-fa74819896e5',
  demo:new URLSearchParams(location.search).get('demo')==='1'
 };
