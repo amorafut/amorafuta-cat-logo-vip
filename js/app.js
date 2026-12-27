@@ -277,6 +277,31 @@ function pixHtml(order){const s=settings;
  <button class="btn" id="copyPix">Copiar código Pix</button>
  <p class="mut">Se o QR não carregar, use o copia e cola acima — é o mesmo pagamento.</p></div>
  <script>/* QR opcional via biblioteca, se disponível */<\/script>`;}
+async function printCustomerOrder(o){const items=o.lines||o.items||[];
+ const total=o.manual_total??o.total;
+ let area=document.getElementById('printArea');
+ if(!area){area=document.createElement('div');area.id='printArea';document.body.appendChild(area);}
+ area.className='printing-order';
+ area.innerHTML=`<div class="print-order">
+  <h1>Amora Fut — Pedido ${esc(o.code)}</h1>
+  <p><strong>Etapa:</strong> ${esc(statusLabel(o.status))} · <strong>Tipo:</strong> ${esc(o.type||'')}
+  · <strong>Data:</strong> ${new Date(o.created_at).toLocaleString('pt-BR')}</p>
+  <p><strong>Cliente:</strong> ${esc(o.customer_name||'')}</p>
+  <table><thead><tr><th></th><th>Camisa</th><th>Versão</th><th>Tam.</th><th>Qtd.</th><th>Preço</th><th>Total</th></tr></thead>
+  <tbody>${items.map(l=>`<tr><td>${l.image_url?`<img src="${esc(l.image_url)}" alt="">`:''}</td>
+   <td>${esc(l.title||'')}${l.sku?`<br><small>${esc(l.sku)}</small>`:''}</td>
+   <td>${esc(l.type||'')}</td><td>${esc(l.size||'')}</td><td>${l.qty||1}</td>
+   <td>${K.money(l.unit_price)}<br><small>(${esc(K.appliedLabel(o,l))})</small></td><td>${K.money(l.line_total??(l.qty||1)*(l.unit_price||0))}</td></tr>`).join('')}</tbody></table>
+  <p class="print-total">Total sem frete: <strong>${total!=null?K.money(total):'a confirmar no WhatsApp'}</strong></p>
+  <p>Frete/entrega a combinar no WhatsApp da loja.</p></div>`;
+ document.body.classList.add('printing-order');
+ const cleanup=()=>{document.body.classList.remove('printing-order');};
+ window.addEventListener('afterprint',cleanup,{once:true});
+ /* Espera as miniaturas (com teto) para não sair PDF sem foto. */
+ await Promise.race([Promise.all([...area.querySelectorAll('img')].map(i=>i.decode?i.decode().catch(()=>{}):Promise.resolve())),
+  new Promise(r=>setTimeout(r,900))]);
+ window.print();
+ setTimeout(cleanup,1500);}
 function renderOrder(){const o=lastOrder;if(!o){view={name:'home'};return render();}
  const msg=`Olá, Amora Fut! Fiz o pedido ${o.code} (${o.type}) pelo site.\n`+
   (o.lines||[]).map(l=>`- ${l.title} (${l.type||''}) tam. ${l.size}: ${l.qty} × ${K.money(l.unit_price)} = ${K.money(l.line_total)}`).join('\n')+
@@ -288,10 +313,11 @@ function renderOrder(){const o=lastOrder;if(!o){view={name:'home'};return render
  Total sem frete: <strong>${o.total!=null?K.money(o.manual_total??o.total):'a confirmar no WhatsApp'}</strong></div>
  ${(o.lines||[]).map(l=>lineHtml(l,false,o)).join('')}${pixHtml(o)}
  <p><a class="btn wa" style="display:block;text-align:center;text-decoration:none" href="${waLink(msg)}" target="_blank" rel="noopener">Continuar no WhatsApp da loja</a></p>
- <p><button class="btn ghost noprint" onclick="window.print()">Imprimir / salvar PDF</button></p>
+ <p><button type="button" class="btn ghost noprint" id="printOrderBtn">🖨 Imprimir pedido / salvar PDF</button></p>
  <p class="mut">Guarde o código ${esc(o.code)}: acompanhe em “Acompanhar pedido” só com o seu e-mail.</p>`;
  const cp=$('#copyPix');if(cp)cp.onclick=async()=>{try{await navigator.clipboard.writeText($('#pixCode').value);toast('Código Pix copiado ✓');}
   catch(e){$('#pixCode').select();toast('Selecione e copie o código Pix.');}};
+ $('#printOrderBtn').onclick=()=>printCustomerOrder(o);
  drawQr(o);}
 function drawQr(o){const el=$('#qr'),code=$('#pixCode');if(!el||!code)return;
  const s=document.createElement('script');
@@ -326,8 +352,10 @@ function renderTrack(){$('#app').innerHTML=`<h1>Acompanhar pedido</h1>
   <div class="notice"><strong>${esc(o.code)}</strong> · ${esc(o.type)} · ${esc(statusLabel(o.status))}<br>
   Data: ${new Date(o.created_at).toLocaleString('pt-BR')}<br>
   Total sem frete: ${o.total!=null?K.money(o.manual_total??o.total):'a confirmar'}</div>
-  ${(lastOrder.lines).map(l=>lineHtml({...l,unit_price:l.unit_price,line_total:l.line_total},false,o)).join('')}${pixHtml(lastOrder)}`;
+  ${(lastOrder.lines).map(l=>lineHtml({...l,unit_price:l.unit_price,line_total:l.line_total},false,o)).join('')}${pixHtml(lastOrder)}
+  <p><button type="button" class="btn noprint" id="trPrint">🖨 Imprimir pedido</button></p>`;
   $('#trBack').onclick=showList;
+  $('#trPrint').onclick=()=>printCustomerOrder(lastOrder);
   const cp=$('#copyPix');if(cp)cp.onclick=async()=>{await navigator.clipboard.writeText($('#pixCode').value).catch(()=>{});toast('Código Pix copiado ✓');};
   drawQr(lastOrder);window.scrollTo(0,0);};
  $('#tr').onsubmit=async e=>{e.preventDefault();const email=$('#trEmail').value.trim().toLowerCase();
