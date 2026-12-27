@@ -86,9 +86,9 @@ function pixPayload({key,name,city,amount,txid}){if(!key||!name||!city||!(amount
   +emv('62',emv('05',String(txid||'***').replace(/[^A-Za-z0-9]/g,'').slice(0,25)||'***'))+'6304';
  return p+crc16(p);}
 function validatePixPayload(p){if(!p||p.length<30)return false;return crc16(p.slice(0,-4))===p.slice(-4);}
-function idempotencyKey(items,phone){let ph=String(phone).replace(/\D/g,'');if(ph.length===11)ph='55'+ph;
+function idempotencyKey(items,phone,nonce){let ph=String(phone).replace(/\D/g,'');if(ph.length===11)ph='55'+ph;
  const s=items.map(i=>[i.product_id,i.size,i.qty].join(':')).sort().join('|')+'#'+ph;
- let h=5381;for(let i=0;i<s.length;i++)h=((h<<5)+h+s.charCodeAt(i))>>>0;return 'af-'+h.toString(36)+'-'+s.length;}
+ let h=5381;for(let i=0;i<s.length;i++)h=((h<<5)+h+s.charCodeAt(i))>>>0;return 'af-'+h.toString(36)+'-'+s.length+(nonce?'-'+nonce:'');}
 function dashboard(orders){const seen=new Set();let revenue=0,count=0,pending=0;
  for(const o of orders){if(seen.has(o.id))continue;seen.add(o.id);
   if(['pagamento_confirmado','em_preparacao','enviado','entregue'].includes(o.status)){

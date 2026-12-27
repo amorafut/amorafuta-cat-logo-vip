@@ -280,6 +280,10 @@ function renderCheckout(){const pr=K.priceCart(cart);if(!cart.length){view={name
   const it=cart.find(i=>i.product_id===id&&i.size===size);fn(it);cart=cart.filter(i=>i.qty>0);saveCart();render();});
  op('data-inc',i=>i.qty++);op('data-dec',i=>i.qty--);op('data-del',i=>i.qty=0);
  let sending=false;
+ /* Nonce por fechamento: mesma chave em retry/clique duplo deste
+    fechamento, chave nova na próxima compra (pedido cancelado ou
+    já pago com os mesmos itens não pode ser reutilizado). */
+ let ckNonce=Date.now().toString(36)+Math.random().toString(36).slice(2,8);
  $('#ck').onsubmit=async e=>{e.preventDefault();if(sending)return;
   const name=$('#ckName').value.trim(),ph=K.validatePhoneBR($('#ckPhone').value),email=$('#ckEmail').value.trim();
   if(name.length<2)return $('#ckErr').textContent='Informe seu nome.';
@@ -288,7 +292,7 @@ function renderCheckout(){const pr=K.priceCart(cart);if(!cart.length){view={name
   const shipNow=selectedShip(K.priceCart(cart));
   sending=true;$('#ckBtn').disabled=true;$('#ckBtn').textContent='Registrando…';
   const payload={customer_name:name,phone:ph.digits,email,
-   idempotency_key:K.idempotencyKey(cart,ph.digits)+(shipNow?'-f'+shipNow.price:''),
+   idempotency_key:K.idempotencyKey(cart,ph.digits,ckNonce)+(shipNow?'-f'+shipNow.price:''),
    items:cart.map(i=>({product_id:i.product_id,size:i.size,qty:i.qty}))};
   if(shipNow)payload.shipping=shipNow;
   try{
@@ -299,7 +303,13 @@ function renderCheckout(){const pr=K.priceCart(cart);if(!cart.length){view={name
      customer_name:name,phone:ph.digits,email,demo:true};
     const all=JSON.parse(localStorage.getItem('af_demo_orders')||'[]');all.push(lastOrder);
     localStorage.setItem('af_demo_orders',JSON.stringify(all));}
-   else{const r=await AmoraDB.createOrder(payload);lastOrder=Array.isArray(r)?r[0]:r;
+   else{let r=await AmoraDB.createOrder(payload);lastOrder=Array.isArray(r)?r[0]:r;
+    /* Chave antiga colidiu com pedido cancelado: gera chave nova e
+       cria pedido novo automaticamente, uma vez. */
+    if(lastOrder&&lastOrder.status==='cancelado'){
+     ckNonce=Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+     payload.idempotency_key=K.idempotencyKey(cart,ph.digits,ckNonce)+(shipNow?'-f'+shipNow.price:'');
+     r=await AmoraDB.createOrder(payload);lastOrder=Array.isArray(r)?r[0]:r;}
     lastOrder.lines=pr.lines;
     /* Se o banco ainda não grava frete (SQL 008 pendente), o total do Pix
        é o do servidor (sem frete): avisa honesto em vez de prometer. */
