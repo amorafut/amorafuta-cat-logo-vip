@@ -140,11 +140,21 @@ legend{font-weight:800;color:var(--navy);padding:0 6px}
 .label-sub{font-size:2.8mm;flex:1;min-width:0;color:#333;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .label-tam{font-size:3mm;white-space:nowrap}.label-tam strong{color:var(--pink);font-size:4mm}
 .scanok{color:var(--ok);font-weight:800}.scanerr{color:var(--danger);font-weight:800}
+/* Impressão: só a área preparada (#printArea) sai no papel/PDF.
+   Etiquetas = grade flex; pedido = folha única. Sem preencher a área,
+   window.print() gerava PDF em branco (bug relatado em 26/12/2026). */
+.print-order{font-family:Arial,Helvetica,sans-serif;color:#111}
+.print-order h1{font-size:22px;margin:0 0 10px}
+.print-order table{width:100%;border-collapse:collapse;margin:14px 0}
+.print-order th,.print-order td{border-bottom:1px solid #ccc;padding:8px 6px;text-align:left;vertical-align:middle}
+.print-order td img{width:44px;height:56px;object-fit:cover;border-radius:6px}
+.print-order .print-total{font-size:18px;text-align:right}
 @media print{
- @page{size:A4;margin:8mm}
+ @page{size:A4;margin:12mm}
  body{background:#fff}
  body>*{display:none!important}
- #printArea{display:flex!important;flex-wrap:wrap;gap:3mm;align-content:flex-start}
+ #printArea.printing-labels{display:flex!important;flex-wrap:wrap;gap:3mm;align-content:flex-start}
+ #printArea.printing-order{display:block!important}
  #printArea .label{border-color:#ddd}
 }
 

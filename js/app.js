@@ -296,9 +296,11 @@ function drawQr(o){const el=$('#qr'),code=$('#pixCode');if(!el||!code)return;
   catch(e){el.innerHTML='<p class="mut">QR indisponível — use o copia e cola.</p>';}};
  s.onerror=()=>{el.innerHTML='<p class="mut">QR indisponível — use o copia e cola.</p>';};
  document.head.appendChild(s);}
-function statusLabel(s){return{aguardando_pagamento:'Aguardando pagamento',
+function statusLabel(s){return{pedido_recebido:'Pedido recebido',
+ aguardando_pagamento:'Pedido recebido · aguardando pagamento',
  aguardando_confirmacao_valor:'Aguardando confirmação do valor',
- pagamento_confirmado:'Pagamento confirmado',enviado:'Enviado / pronto para retirada',
+ pagamento_confirmado:'Pagamento confirmado',em_preparacao:'Em preparação',
+ enviado:'Enviado / pronto para retirada',
  entregue:'Entregue',cancelado:'Cancelado'}[s]||s;}
 function renderTrack(){$('#app').innerHTML=`<h1>Acompanhar pedido</h1>
  <form id="tr"><div class="field"><label for="trCode">Código do pedido</label><input id="trCode" required placeholder="Ex.: AF-2026-0001"></div>

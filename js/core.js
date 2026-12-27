@@ -57,7 +57,7 @@ function idempotencyKey(items,phone){let ph=String(phone).replace(/\D/g,'');if(p
  let h=5381;for(let i=0;i<s.length;i++)h=((h<<5)+h+s.charCodeAt(i))>>>0;return 'af-'+h.toString(36)+'-'+s.length;}
 function dashboard(orders){const seen=new Set();let revenue=0,count=0,pending=0;
  for(const o of orders){if(seen.has(o.id))continue;seen.add(o.id);
-  if(o.status==='pagamento_confirmado'||o.status==='enviado'||o.status==='entregue'){
+  if(['pagamento_confirmado','em_preparacao','enviado','entregue'].includes(o.status)){
    const v=o.manual_total!==null&&o.manual_total!==undefined?Number(o.manual_total):Number(o.total||0);
    if(v>0){revenue+=v;count++;}}
   else if(o.status!=='cancelado')pending++;}

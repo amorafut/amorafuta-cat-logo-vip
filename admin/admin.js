@@ -114,7 +114,7 @@ function printLabels(lines){const labels=K.expandLabels(lines);
  const hMm=Math.min(80,Math.max(20,parseFloat(localStorage.getItem('af_label_h'))||30));
  let area=$('#printArea');
  if(!area){area=document.createElement('div');area.id='printArea';document.body.appendChild(area);}
- area.innerHTML=labels.map(l=>labelHtml(l,wMm,hMm)).join('');
+ area.className='printing-labels';area.innerHTML=labels.map(l=>labelHtml(l,wMm,hMm)).join('');
  toast(labels.length+' etiqueta(s) prontas para imprimir.');
  setTimeout(()=>window.print(),60);}
 async function renderLabels(){$('#tabOut').innerHTML=`<h1 class="page">Etiquetas</h1>
@@ -233,7 +233,7 @@ const stockSummary=p=>K.SIZES.filter(sz=>K.stockOf(p,sz)>0)
 const goTab=t=>{tab=t;render();};
 function renderDash(){const d=K.dashboard(orders);
  const today=new Date().toDateString();
- const confirmed=orders.filter(o=>['pagamento_confirmado','enviado','entregue'].includes(o.status));
+ const confirmed=orders.filter(o=>CONFIRMED_STATUSES.includes(o.status));
  const pieces=confirmed.reduce((a,o)=>a+(o.items||o.lines||[]).reduce((x,l)=>x+(l.qty||0),0),0);
  const pub=products.filter(p=>p.published);
  const stat=(lbl,num,hint,cls)=>`<div class="stat ${cls||''}"><div class="lbl">${lbl}</div>
@@ -254,7 +254,7 @@ function renderDash(){const d=K.dashboard(orders);
  ${stat('Estoque baixo',pub.filter(p=>stockTotal(p)>0&&stockTotal(p)<=2).length,'publicados com até 2 peças','pinknum')}
  ${stat('Esgotados',pub.filter(p=>stockTotal(p)<=0).length,'publicados sem estoque (ocultos na loja)')}
  </div>
- <p class="notice">Contagem honesta: só pagamento confirmado/enviado/entregue, sem dupla contagem; pedido aguardando confirmação de valor não entra até o total final ser salvo e o pagamento confirmado.<br>
+ <p class="notice">Contagem honesta: só pagamento confirmado/em preparação/enviado/entregue, sem dupla contagem; pedido aguardando confirmação de valor não entra até o total final ser salvo e o pagamento confirmado.<br>
  Pix cadastrada: <strong>${esc(maskPix(settings&&settings.pix_key))}</strong> (chave inteira só na aba Pix).</p>`;
  $('#dashNew').onclick=()=>{goTab('products');$('#newP').click();};
  $('#dashSale').onclick=()=>{goTab('orders');$('#manual').click();};
@@ -423,9 +423,11 @@ function editProduct(p){dirty=false;listScrollY=window.scrollY;
    window.scrollTo(0,listScrollY);highlightSavedProduct(savedRef);}
   catch(err){saveBtn.disabled=false;saveBtn.textContent='Salvar produto';
    $('#pfErr').textContent=err.message;}};}
-function statusLabel(s){return{aguardando_pagamento:'Aguardando pagamento',
+const CONFIRMED_STATUSES=['pagamento_confirmado','em_preparacao','enviado','entregue'];
+function statusLabel(s){return{pedido_recebido:'Pedido recebido',
+ aguardando_pagamento:'Pedido recebido · aguardando pagamento',
  aguardando_confirmacao_valor:'Aguardando confirmação do valor',pagamento_confirmado:'Pagamento confirmado',
- enviado:'Enviado / pronto',entregue:'Entregue',cancelado:'Cancelado'}[s]||s;}
+ em_preparacao:'Em preparação',enviado:'Enviado / pronto para retirada',entregue:'Entregue',cancelado:'Cancelado'}[s]||s;}
 function renderOrders(){$('#tabOut').innerHTML=`<h1 class="page">Pedidos e vendas</h1>
  <p class="sub">Pedidos do checkout e vendas manuais. Confirmar pagamento baixa o estoque uma vez só.</p>
  <div class="rowbtns"><button class="btn ghost" id="csv">Exportar CSV</button><span class="sp"></span>
@@ -434,7 +436,7 @@ function renderOrders(){$('#tabOut').innerHTML=`<h1 class="page">Pedidos e venda
  <div class="field full"><label>Buscar</label>
  <input id="oSearch" type="search" placeholder="Código, cliente, telefone…" aria-label="Buscar pedido"></div>
  <div class="field"><label>Status</label><select id="oStatusF"><option value="">Todos</option>
- ${['aguardando_pagamento','aguardando_confirmacao_valor','pagamento_confirmado','enviado','entregue','cancelado']
+ ${['pedido_recebido','aguardando_pagamento','aguardando_confirmacao_valor','pagamento_confirmado','em_preparacao','enviado','entregue','cancelado']
   .map(x=>`<option value="${x}">${statusLabel(x)}</option>`).join('')}</select></div>
  <div class="field"><label>Tipo</label><select id="oTypeF"><option value="">Todos</option>
  ${[...new Set(orders.map(o=>o.type).filter(Boolean))].map(t=>`<option>${esc(t)}</option>`).join('')}</select></div>
@@ -443,7 +445,7 @@ function renderOrders(){$('#tabOut').innerHTML=`<h1 class="page">Pedidos e venda
  const list=()=>{const q=K.norm($('#oSearch').value),st=$('#oStatusF').value,ty=$('#oTypeF').value;
   const found=orders.filter(o=>(!q||K.norm([o.code,o.customer_name,o.phone].join(' ')).includes(q))
    &&(!st||o.status===st)&&(!ty||o.type===ty));
-  const conf=found.filter(o=>['pagamento_confirmado','enviado','entregue'].includes(o.status))
+  const conf=found.filter(o=>CONFIRMED_STATUSES.includes(o.status))
    .reduce((a,o)=>a+Number(o.manual_total??o.total??0),0);
   $('#oSummary').textContent=found.length+' registros · '+K.money(conf)+' confirmados';
   $('#oList').innerHTML=found.map(o=>`<div class="ocard"><h3>${esc(o.code)}</h3>
@@ -479,6 +481,27 @@ function renderOrders(){$('#tabOut').innerHTML=`<h1 class="page">Pedidos e venda
    if(C.demo){orders.unshift({id:'demo-'+Date.now(),...row});saveDemo();render();}
    else{try{await AmoraDB.rpc(token,'create_manual_sale',{payload:row});await loadAll();}
     catch(err){$('#mfErr').textContent=err.message;}}};};}
+function printOrder(o){const items=o.items||o.lines||[];
+ const total=o.manual_total??o.total;
+ let area=$('#printArea');
+ if(!area){area=document.createElement('div');area.id='printArea';document.body.appendChild(area);}
+ area.className='printing-order';
+ area.innerHTML=`<div class="print-order">
+  <h1>Amora Fut — Pedido ${esc(o.code)}</h1>
+  <p><strong>Status:</strong> ${esc(statusLabel(o.status))} · <strong>Tipo:</strong> ${esc(o.type||'')}
+  · <strong>Data:</strong> ${new Date(o.created_at).toLocaleString('pt-BR')}</p>
+  <p><strong>Cliente:</strong> ${esc(o.customer_name||'')}<br>
+  <strong>Telefone/WhatsApp:</strong> ${esc(o.phone||'—')}<br>
+  <strong>E-mail:</strong> ${esc(o.email||'—')}</p>
+  <table><thead><tr><th></th><th>Camisa</th><th>Versão</th><th>Tam.</th><th>Qtd.</th><th>Preço</th><th>Total</th></tr></thead>
+  <tbody>${items.map(l=>`<tr><td>${l.image_url?`<img src="${esc(l.image_url)}" alt="">`:''}</td>
+   <td>${esc(l.title||'')}${l.sku?`<br><small>${esc(l.sku)}</small>`:''}</td>
+   <td>${esc(l.type||'')}</td><td>${esc(l.size||'')}</td><td>${l.qty||1}</td>
+   <td>${K.money(l.unit_price)}</td><td>${K.money(l.line_total??(l.qty||1)*(l.unit_price||0))}</td></tr>`).join('')}</tbody></table>
+  <p class="print-total">Total sem frete: <strong>${total!=null?K.money(total):'a confirmar (ref. varejo '+K.money(o.reference_total||0)+')'}</strong></p>
+  <p>Frete/entrega a combinar no WhatsApp.</p></div>`;
+ toast('Pedido pronto para imprimir.');
+ setTimeout(()=>window.print(),60);}
 function manageOrder(o){$('#oForm').innerHTML=`<div class="card"><h2>${esc(o.code)} — ${esc(statusLabel(o.status))}</h2>
  ${o.status==='aguardando_confirmacao_valor'?`<form id="mt"><div class="notice warn">
  Atacado sem valor definido: salve o <strong>total final combinado no WhatsApp (sem frete)</strong> para liberar Pix e confirmação.
@@ -486,8 +509,10 @@ function manageOrder(o){$('#oForm').innerHTML=`<div class="card"><h2>${esc(o.cod
  <div class="field"><label>Detalhe do combinado (opcional)</label><input name="manual_note"></div>
  <button class="btn">Salvar total final</button></div></form>`:''}
  <div class="field"><label>Status</label><select id="oStatus">
- ${['aguardando_pagamento','pagamento_confirmado','enviado','entregue','cancelado']
+ ${(o.status==='aguardando_confirmacao_valor'?['aguardando_confirmacao_valor']:[])
+  .concat(['pedido_recebido','aguardando_pagamento','pagamento_confirmado','em_preparacao','enviado','entregue','cancelado'])
   .map(s=>`<option value="${s}" ${o.status===s?'selected':''}>${statusLabel(s)}</option>`).join('')}</select></div>
+ <p class="mut">Fluxo: pedido recebido → pagamento confirmado → em preparação → enviado/pronto → entregue. Confirmar o pagamento (ou pular direto para uma etapa seguinte) baixa o estoque uma vez só.</p>
  <div class="field"><label>Conferir na separação (ler etiqueta)</label>
  <input id="scanCode" placeholder="Leia o código de barras ou digite AF-0000-M" autocomplete="off">
  <span class="mut">O leitor funciona como teclado: leia a etiqueta da peça e ela marca conferida. Peça errada avisa na hora. Vale nesta visita.</span></div>
@@ -495,8 +520,9 @@ function manageOrder(o){$('#oForm').innerHTML=`<div class="card"><h2>${esc(o.cod
  <p class="mut">Confirmar pagamento baixa o estoque uma única vez (transação no servidor em produção).</p>
  <p class="err" id="oErr"></p>
  <button class="btn" id="oSave">Salvar status</button>
- <p><button class="btn ghost" onclick="window.print()">Imprimir pedido</button></p></div>`;
+ <p><button class="btn ghost" id="oPrint">Imprimir pedido</button></p></div>`;
  const items=o.items||o.lines||[];
+ $('#oPrint').onclick=()=>printOrder(o);
  const drawScan=()=>{const checked=checkedByOrder[o.id]||{};
   $('#scanList').innerHTML=items.map((l,i)=>`<div class="mut">${(checked[i]||0)>=(l.qty||1)?'✅':'⬜'}
    ${esc(l.title)} · tam. ${esc(l.size)} · ${checked[i]||0}/${l.qty||1} conferida(s)${l.sku?' · '+esc(K.labelCode(l.sku,l.size)):''}</div>`).join('');};
@@ -521,7 +547,7 @@ function manageOrder(o){$('#oForm').innerHTML=`<div class="card"><h2>${esc(o.cod
  $('#oSave').onclick=async()=>{const s=$('#oStatus').value;
   if(o.status==='aguardando_confirmacao_valor'&&s!=='cancelado')
    return $('#oErr').textContent='Salve primeiro o total final combinado.';
-  if(C.demo){if(s==='pagamento_confirmado'&&!o.stock_deducted){o.stock_deducted=true;
+  if(C.demo){if(CONFIRMED_STATUSES.includes(s)&&!o.stock_deducted){o.stock_deducted=true;
     for(const l of(o.items||o.lines||[])){const p=products.find(x=>x.id===l.product_id);
      if(p){p.stock=K.normalizeStock(p.stock);const sz=l.size==='3G'?'3XL':l.size;
       if(sz in p.stock)p.stock[sz]=Math.max(0,p.stock[sz]-l.qty);}}}
