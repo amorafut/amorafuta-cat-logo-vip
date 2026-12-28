@@ -200,4 +200,10 @@ body.modal-lock{overflow:hidden}
  .modal-body{padding:14px}.modal-head h2{font-size:19px}}
 @media print{.newbar,.modal-backdrop{display:none!important}}
 
-.mf-row{margin:10px 0;padding:12px}
+.mf-picker{border:1px solid var(--line);border-radius:14px;padding:12px;margin:10px 0}
+.mf-picker .btn{width:100%}
+.mf-line-item{display:flex;align-items:center;gap:10px;padding:7px 10px;margin:6px 0;
+ border:1px solid var(--line);border-radius:12px;font-size:14px;min-width:0}
+.mf-line-item img{width:34px;height:34px;object-fit:cover;border-radius:8px;flex:0 0 auto}
+.mf-line-txt{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}
+.mf-line-item .mf-del{flex:0 0 auto;padding:4px 10px}

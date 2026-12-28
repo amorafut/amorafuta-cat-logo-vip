@@ -453,7 +453,7 @@ function renderOrders(){$('#tabOut').innerHTML=`<h1 class="page">Pedidos e venda
   $('#oSummary').textContent=found.length+' registros · '+K.money(conf)+' confirmados';
   $('#oList').innerHTML=found.map(o=>`<div class="ocard"><h3>${esc(o.code)}</h3>
   <div class="mut">${esc(o.customer_name||'')} · ${esc(o.type)} · ${esc(statusLabel(o.status))} · ${new Date(o.created_at).toLocaleString('pt-BR')}</div>
-  ${K.shippingOf(o)?`<div class="mut">Frete: ${esc(o.shipping_service)} · CEP ${esc(o.shipping_cep||'')} · ${K.money(o.shipping_price)}</div>`:''}
+  ${K.shippingOf(o)?`<div class="mut">Frete: ${esc(o.shipping_service)}${o.shipping_cep?' · CEP '+esc(o.shipping_cep):''} · ${K.money(o.shipping_price)}</div>`:''}
   ${K.paymentLabel(o)?`<div class="mut">Pagamento: ${esc(K.paymentLabel(o))}</div>`:''}
   ${o.tracking_code?`<div class="mut">📦 Rastreio: <strong>${esc(o.tracking_code)}</strong>${o.superfrete_status?' · '+esc(K.superfreteStatusLabel(o.superfrete_status)):''}</div>`:''}
   ${K.effectiveDiscount(o)&&K.orderTotal(o)!=null?`<div class="mut">Subtotal: ${K.money(K.orderBase(o))} · <span style="color:#2e9e5b">Desconto: − ${K.money(K.effectiveDiscount(o))}</span></div>`:''}
@@ -473,71 +473,87 @@ function renderOrders(){$('#tabOut').innerHTML=`<h1 class="page">Pedidos e venda
   a.download='amora-fut-pedidos.csv';a.click();};
  $('#manual').onclick=()=>{const sorted=[...products].sort((a,b)=>String(a.title||a.club).localeCompare(String(b.title||b.club),'pt-BR'));
   const prodLabel=p=>`${p.sku?p.sku+' · ':''}${p.title||p.club||'Sem nome'}${p.season?' '+p.season:''} · ${p.type||''} · ${K.money(p.retail_price)}`;
+  const added=[]; // itens já adicionados (lista compacta abaixo da caixa)
   $('#oForm').innerHTML=`<div class="card"><h2>Venda manual</h2><form id="mf">
   <div class="field"><label>Cliente</label><input name="name" required></div>
   <div class="field"><label>Telefone</label><input name="phone" inputmode="tel"></div>
-  <h3>Itens da venda</h3><div id="mfItems"></div>
-  <button type="button" class="btn ghost" id="mfAdd">+ Adicionar item</button>
+  <h3>Adicionar peça</h3>
+  <div class="mf-picker">
+   <div class="field"><label>Buscar camisa</label>
+    <input id="mfSearch" type="search" placeholder="Nome, clube ou SKU…"></div>
+   <div class="field"><label>Item do catálogo</label><select id="mfProd">
+    <option value="">Escolha a camisa…</option>
+    ${sorted.map(p=>`<option value="${esc(p.id)}">${esc(prodLabel(p))}${p.published?'':' (rascunho)'}</option>`).join('')}</select></div>
+   <div class="filters"><div class="field"><label>Tamanho</label><select id="mfSize"></select></div>
+   <div class="field"><label>Quantidade</label><input id="mfQty" type="number" min="1" step="1" value="1"></div>
+   <div class="field"><label>Preço unitário (R$)</label><input id="mfUnit" inputmode="decimal"></div></div>
+   <button type="button" class="btn ghost" id="mfAdd">+ Adicionar item</button>
+  </div>
+  <div id="mfItems"></div>
   <div class="field"><label>Desconto (R$, opcional)</label><input name="discount" inputmode="decimal" placeholder="0,00"></div>
+  <div class="field"><label>Frete (R$, opcional — 0 ou vazio = sem frete/retirada)</label><input name="freight" inputmode="decimal" placeholder="0,00"></div>
   <p><strong id="mfFinal"></strong></p>
   <div class="field"><label>Data</label><input name="date" type="date" max="${new Date().toISOString().slice(0,10)}" required></div>
   <p class="mut">Ao registrar, o estoque dos itens escolhidos baixa uma vez só.</p>
   <p class="err" id="mfErr"></p><button class="btn">Registrar venda manual (pagamento confirmado)</button></form></div>`;
-  const rowsEl=$('#mfItems');
-  const sizeOptions=(p,sel)=>K.SIZES.map(z=>{const st=K.stockOf(p,z);
-   return `<option value="${z}" ${z===sel?'selected':''} ${st<=0?'disabled':''}>${z} — estoque ${st}</option>`;}).join('');
-  const refreshTotals=()=>{let total=0;rowsEl.querySelectorAll('.mf-row').forEach(r=>{
-    const qty=Math.max(1,parseInt(r.querySelector('.mf-qty').value)||1);
-    const unit=K.parsePrice(r.querySelector('.mf-unit').value)||0;total+=qty*unit;
-    r.querySelector('.mf-line').textContent=K.money(qty*unit);});
-   const d=Math.min(total,Math.max(0,K.parsePrice($('#mf').discount.value)||0));
-   $('#mfFinal').textContent=total>0?`Subtotal: ${K.money(total)}${d?` · Desconto: − ${K.money(d)}`:''} · Total final: ${K.money(Math.max(0,total-d))}`:'';};
-  const addRow=()=>{const row=document.createElement('div');row.className='mf-row card';
-   row.innerHTML=`<div class="field"><label>Buscar camisa</label>
-    <input class="mf-search" type="search" placeholder="Nome, clube ou SKU…"></div>
-   <div class="field"><label>Item do catálogo</label><select class="mf-prod" required>
-    <option value="">Escolha a camisa…</option>
-    ${sorted.map(p=>`<option value="${esc(p.id)}">${esc(prodLabel(p))}${p.published?'':' (rascunho)'}</option>`).join('')}</select></div>
-   <div class="filters"><div class="field"><label>Tamanho</label><select class="mf-size" required></select></div>
-   <div class="field"><label>Quantidade</label><input class="mf-qty" type="number" min="1" step="1" value="1" required></div>
-   <div class="field"><label>Preço unitário (R$)</label><input class="mf-unit" inputmode="decimal" required></div></div>
-   <div class="rowbtns"><strong class="mf-line"></strong><span class="sp"></span>
-   <button type="button" class="btn ghost small mf-del">Remover item</button></div>`;
-   rowsEl.appendChild(row);
-   const sel=row.querySelector('.mf-prod'),sizeSel=row.querySelector('.mf-size'),unit=row.querySelector('.mf-unit');
-   row.querySelector('.mf-search').oninput=e=>{const q=K.norm(e.target.value);
-    [...sel.options].forEach(o=>{if(o.value)o.hidden=!!q&&!K.norm(o.textContent).includes(q);});};
-   sel.onchange=()=>{const p=products.find(x=>String(x.id)===sel.value);
-    sizeSel.innerHTML=p?sizeOptions(p,K.SIZES.find(z=>K.stockOf(p,z)>0)):'';
-    if(p&&p.retail_price!=null)unit.value=String(p.retail_price).replace('.',',');
-    refreshTotals();};
-   row.querySelector('.mf-del').onclick=()=>{row.remove();refreshTotals();};
-   row.oninput=refreshTotals;refreshTotals();};
-  addRow();$('#mfAdd').onclick=addRow;$('#mf').oninput=refreshTotals;
+  const sel=$('#mfProd'),sizeSel=$('#mfSize'),unit=$('#mfUnit');
+  const sizeOptions=p=>K.SIZES.map(z=>{const st=K.stockOf(p,z);
+   return `<option value="${z}" ${st<=0?'disabled':''}>${z} — estoque ${st}</option>`;}).join('');
+  const itemsTotal=()=>Math.round(added.reduce((a,i)=>a+i.line_total,0)*100)/100;
+  const renderAdded=()=>{$('#mfItems').innerHTML=added.length
+   ?`<h3>Peças da venda (${added.reduce((a,i)=>a+i.qty,0)})</h3>`+added.map((i,ix)=>
+    `<div class="mf-line-item">${i.image_url?`<img src="${esc(i.image_url)}" alt="">`:''}
+     <span class="mf-line-txt"><strong>${esc(i.title)}</strong> · tam. ${esc(i.size)}<br>
+     <span class="mut">${i.qty} × ${K.money(i.unit_price)} = <strong>${K.money(i.line_total)}</strong></span></span>
+     <button type="button" class="btn ghost small mf-del" data-ix="${ix}" aria-label="Remover ${esc(i.title)}">✕</button></div>`).join('')
+   :'<p class="mut">Nenhuma peça adicionada ainda.</p>';
+   $('#mfItems').querySelectorAll('.mf-del').forEach(b=>b.onclick=()=>{
+    added.splice(Number(b.dataset.ix),1);renderAdded();refreshTotals();});};
+  const refreshTotals=()=>{const total=itemsTotal(),f=$('#mf');
+   const d=Math.min(total,Math.max(0,K.parsePrice(f.discount.value)||0));
+   const fr=Math.max(0,K.parsePrice(f.freight.value)||0);
+   $('#mfFinal').textContent=total>0?`Itens: ${K.money(total)}${d?` · Desconto: − ${K.money(d)}`:''}${fr?` · Frete: ${K.money(fr)}`:''} · Total final: ${K.money(Math.max(0,total-d)+fr)}`:'';};
+  $('#mfSearch').oninput=e=>{const q=K.norm(e.target.value);
+   [...sel.options].forEach(o=>{if(o.value)o.hidden=!!q&&!K.norm(o.textContent).includes(q);});};
+  sel.onchange=()=>{const p=products.find(x=>String(x.id)===sel.value);
+   sizeSel.innerHTML=p?sizeOptions(p):'';
+   const first=p&&K.SIZES.find(z=>K.stockOf(p,z)>0);if(first)sizeSel.value=first;
+   if(p&&p.retail_price!=null)unit.value=String(p.retail_price).replace('.',',');};
+  $('#mfAdd').onclick=()=>{const p=products.find(x=>String(x.id)===sel.value);
+   const size=sizeSel.value,qty=parseInt($('#mfQty').value)||0,u=K.parsePrice(unit.value);
+   const err=m=>{$('#mfErr').textContent=m;};
+   if(!p)return err('Escolha a camisa para adicionar.');
+   if(!size||qty<1)return err('Confira tamanho e quantidade.');
+   if(!(u>0))return err('Informe o preço unitário da peça.');
+   const jaTem=added.filter(i=>String(i.product_id)===String(p.id)&&i.size===size)
+    .reduce((a,i)=>a+i.qty,0);
+   if(jaTem+qty>K.stockOf(p,size))
+    return err(`Estoque insuficiente: ${p.title||p.club} tam. ${size} tem ${K.stockOf(p,size)} peça(s).`);
+   err('');added.push({product_id:p.id,sku:p.sku||null,title:p.title||p.club||'',
+    type:p.type||'',size,qty,unit_price:u,
+    line_total:Math.round(qty*u*100)/100,image_url:p.image_url||null});
+   $('#mfQty').value='1';renderAdded();refreshTotals();};
+  renderAdded();$('#mf').oninput=refreshTotals;
   $('#mf').onsubmit=async e=>{e.preventDefault();const f=new FormData(e.target);
-   const items=[];let erro='';
-   rowsEl.querySelectorAll('.mf-row').forEach(r=>{const p=products.find(x=>String(x.id)===r.querySelector('.mf-prod').value);
-    const size=r.querySelector('.mf-size').value;
-    const qty=parseInt(r.querySelector('.mf-qty').value)||0;
-    const unit=K.parsePrice(r.querySelector('.mf-unit').value);
-    if(!p){erro='Escolha a camisa de cada item.';return;}
-    if(!size||qty<1){erro='Confira tamanho e quantidade dos itens.';return;}
-    if(!(unit>0)){erro='Informe o preço unitário de cada item.';return;}
-    if(qty>K.stockOf(p,size)){erro=`Estoque insuficiente: ${p.title||p.club} tam. ${size} tem ${K.stockOf(p,size)} peça(s).`;return;}
-    items.push({product_id:p.id,sku:p.sku||null,title:p.title||p.club||'',type:p.type||'',size,qty,
-     unit_price:unit,line_total:Math.round(qty*unit*100)/100,image_url:p.image_url||null});});
-   if(erro||!items.length)return $('#mfErr').textContent=erro||'Adicione ao menos um item.';
-   const total=Math.round(items.reduce((a,i)=>a+i.line_total,0)*100)/100;
+   if(!added.length)return $('#mfErr').textContent='Adicione ao menos um item.';
+   const items=added.map(i=>({...i}));
+   const total=itemsTotal();
    const discount=Math.min(total,Math.max(0,K.parsePrice(f.get('discount'))||0));
+   const freight=Math.round(Math.max(0,K.parsePrice(f.get('freight'))||0)*100)/100;
    if(f.get('date')>new Date().toISOString().slice(0,10))return $('#mfErr').textContent='Data futura não é permitida.';
    const row={code:'MANUAL-'+Date.now().toString(36).toUpperCase(),customer_name:f.get('name'),
-    phone:f.get('phone'),email:'',type:'manual',status:'pagamento_confirmado',total,discount_amount:discount,
+    phone:f.get('phone'),email:'',type:'manual',status:'pagamento_confirmado',
+    total:Math.round((total+freight)*100)/100,discount_amount:discount,
+    shipping_price:freight>0?freight:null,shipping_service:freight>0?'Combinado':null,
     created_at:new Date(f.get('date')+'T12:00:00').toISOString(),items};
    if(C.demo){items.forEach(i=>{const p=products.find(x=>String(x.id)===String(i.product_id));
      if(p){p.stock=K.normalizeStock(p.stock);p.stock[i.size]=Math.max(0,p.stock[i.size]-i.qty);}});
     orders.unshift({id:'demo-'+Date.now(),stock_deducted:true,...row});saveDemo();render();}
    else{try{const res=await AmoraDB.rpc(token,'create_manual_sale',{payload:row});await loadAll();
-     if(res&&res.stock_deducted===false)toast('Venda registrada, mas o estoque NÃO baixou: falta rodar o SQL 012 no Supabase.');}
+     const avisos=[];
+     if(res&&res.stock_deducted===false)avisos.push('o estoque NÃO baixou: falta rodar o SQL 012 no Supabase');
+     if(freight>0&&!(res&&Number(res.shipping_price)>0))avisos.push('o frete NÃO gravou: falta rodar o SQL 014 no Supabase');
+     if(avisos.length)toast('Venda registrada, mas '+avisos.join(' e ')+'.');}
     catch(err){$('#mfErr').textContent=err.message;}}}};}
 async function printOrder(o){let items=o.items||o.lines||[];
  if(!items.length&&!C.demo&&token){try{items=await AmoraDB.adminList(token,'order_items','&order_id=eq.'+o.id);o.items=items;}catch(e){}}
@@ -557,7 +573,7 @@ async function printOrder(o){let items=o.items||o.lines||[];
    <td>${esc(l.title||'')}${l.sku?`<br><small>${esc(l.sku)}</small>`:''}</td>
    <td>${esc(l.type||'')}</td><td>${esc(l.size||'')}</td><td>${l.qty||1}</td>
    <td>${K.money(l.unit_price)}<br><small>(${esc(K.appliedLabel(o,l))})</small></td><td>${K.money(l.line_total??(l.qty||1)*(l.unit_price||0))}</td></tr>`).join('')}</tbody></table>
-  ${K.shippingOf(o)?`<p>Frete (${esc(o.shipping_service)} · CEP ${esc(o.shipping_cep||'')}): ${K.money(o.shipping_price)}</p>`:''}
+  ${K.shippingOf(o)?`<p>Frete (${esc(o.shipping_service)}${o.shipping_cep?' · CEP '+esc(o.shipping_cep):''}): ${K.money(o.shipping_price)}</p>`:''}
   ${K.effectiveDiscount(o)&&total!=null?`<p>Subtotal: ${K.money(K.orderBase(o))}<br>Desconto: − ${K.money(K.effectiveDiscount(o))}</p>`:''}
   <p class="print-total">${K.totalLabel(o)}: <strong>${total!=null?K.money(total):'a confirmar (ref. varejo '+K.money(o.reference_total||0)+')'}</strong></p>
   ${o.ship_street?`<p><strong>Entrega:</strong> ${esc(o.ship_name||o.customer_name||'')} · CPF ${esc(K.formatDocument(o.customer_document||''))}<br>
