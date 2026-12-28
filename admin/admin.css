@@ -135,7 +135,7 @@ legend{font-weight:800;color:var(--navy);padding:0 6px}
 .label .barcode{width:100%;height:8.6mm;display:block;background:#fff}
 .label-code{text-align:center;font-family:"Courier New",monospace;font-weight:700;
  font-size:3.2mm;letter-spacing:.7mm;margin:.3mm 0;line-height:1.1}
-.label-club{font-weight:900;font-size:3.6mm;line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.label-club{font-weight:900;font-size:3.6mm;line-height:1.08;white-space:normal;overflow-wrap:break-word;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .label-foot{display:flex;justify-content:space-between;gap:2mm;align-items:baseline}
 .label-sub{font-size:2.8mm;flex:1;min-width:0;color:#333;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .label-tam{font-size:3mm;white-space:nowrap}.label-tam strong{color:var(--pink);font-size:4mm}
@@ -199,3 +199,5 @@ body.modal-lock{overflow:hidden}
  .modal-box{width:100%;max-height:100dvh;border-radius:0}
  .modal-body{padding:14px}.modal-head h2{font-size:19px}}
 @media print{.newbar,.modal-backdrop{display:none!important}}
+
+.mf-row{margin:10px 0;padding:12px}

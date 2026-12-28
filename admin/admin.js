@@ -109,7 +109,7 @@ function labelHtml(l,wMm,hMm){const code=K.labelCode(l.sku,l.size);
   <span class="label-size">${esc(l.size)}</span></div>
   ${barcodeSvg(code)}
   <div class="label-code">${esc(code)}</div>
-  <div class="label-club">${esc(linhaTitulo)}</div>
+  <div class="label-club" style="font-size:${K.labelTitleFontMm(linhaTitulo,wMm)}mm">${esc(linhaTitulo)}</div>
   <div class="label-foot"><span class="label-sub">${esc(l.type||'')}</span></div></div>`;}
 function printLabels(lines){const labels=K.expandLabels(lines);
  if(!labels.length){toast('Selecione ao menos uma etiqueta.');return;}
@@ -470,28 +470,74 @@ function renderOrders(){$('#tabOut').innerHTML=`<h1 class="page">Pedidos e venda
   const csv=rows.map(r=>r.map(c=>'"'+String(c).replace(/"/g,'""').replace(/^([=+\-@])/,"'$1")+'"').join(';')).join('\n');
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv'}));
   a.download='amora-fut-pedidos.csv';a.click();};
- $('#manual').onclick=()=>{$('#oForm').innerHTML=`<div class="card"><h2>Venda manual</h2><form id="mf">
+ $('#manual').onclick=()=>{const sorted=[...products].sort((a,b)=>String(a.title||a.club).localeCompare(String(b.title||b.club),'pt-BR'));
+  const prodLabel=p=>`${p.sku?p.sku+' · ':''}${p.title||p.club||'Sem nome'}${p.season?' '+p.season:''} · ${p.type||''} · ${K.money(p.retail_price)}`;
+  $('#oForm').innerHTML=`<div class="card"><h2>Venda manual</h2><form id="mf">
   <div class="field"><label>Cliente</label><input name="name" required></div>
   <div class="field"><label>Telefone</label><input name="phone" inputmode="tel"></div>
-  <div class="field"><label>Valor total sem frete (R$)</label><input name="total" inputmode="decimal" required></div>
-  <div class="field"><label>Desconto (R$, opcional)</label><input name="discount" inputmode="decimal" placeholder="0,00"><span class="mut" id="mfFinal"></span></div>
-  <div class="field"><label>Data</label><input name="date" type="date" max="${new Date().toISOString().slice(0,10)}" required></label></div>
-  <div class="field"><label>Descrição</label><input name="desc" placeholder="Ex.: Fortaleza Torcedor M"></div>
+  <h3>Itens da venda</h3><div id="mfItems"></div>
+  <button type="button" class="btn ghost" id="mfAdd">+ Adicionar item</button>
+  <div class="field"><label>Desconto (R$, opcional)</label><input name="discount" inputmode="decimal" placeholder="0,00"></div>
+  <p><strong id="mfFinal"></strong></p>
+  <div class="field"><label>Data</label><input name="date" type="date" max="${new Date().toISOString().slice(0,10)}" required></div>
+  <p class="mut">Ao registrar, o estoque dos itens escolhidos baixa uma vez só.</p>
   <p class="err" id="mfErr"></p><button class="btn">Registrar venda manual (pagamento confirmado)</button></form></div>`;
-  $('#mf').oninput=()=>{const f=new FormData($('#mf'));const t=K.parsePrice(f.get('total'))||0;
-   const d=Math.min(t,Math.max(0,K.parsePrice(f.get('discount'))||0));
-   $('#mfFinal').textContent=t>0?'Total final: '+K.money(Math.max(0,t-d)):'';};
+  const rowsEl=$('#mfItems');
+  const sizeOptions=(p,sel)=>K.SIZES.map(z=>{const st=K.stockOf(p,z);
+   return `<option value="${z}" ${z===sel?'selected':''} ${st<=0?'disabled':''}>${z} — estoque ${st}</option>`;}).join('');
+  const refreshTotals=()=>{let total=0;rowsEl.querySelectorAll('.mf-row').forEach(r=>{
+    const qty=Math.max(1,parseInt(r.querySelector('.mf-qty').value)||1);
+    const unit=K.parsePrice(r.querySelector('.mf-unit').value)||0;total+=qty*unit;
+    r.querySelector('.mf-line').textContent=K.money(qty*unit);});
+   const d=Math.min(total,Math.max(0,K.parsePrice($('#mf').discount.value)||0));
+   $('#mfFinal').textContent=total>0?`Subtotal: ${K.money(total)}${d?` · Desconto: − ${K.money(d)}`:''} · Total final: ${K.money(Math.max(0,total-d))}`:'';};
+  const addRow=()=>{const row=document.createElement('div');row.className='mf-row card';
+   row.innerHTML=`<div class="field"><label>Buscar camisa</label>
+    <input class="mf-search" type="search" placeholder="Nome, clube ou SKU…"></div>
+   <div class="field"><label>Item do catálogo</label><select class="mf-prod" required>
+    <option value="">Escolha a camisa…</option>
+    ${sorted.map(p=>`<option value="${esc(p.id)}">${esc(prodLabel(p))}${p.published?'':' (rascunho)'}</option>`).join('')}</select></div>
+   <div class="filters"><div class="field"><label>Tamanho</label><select class="mf-size" required></select></div>
+   <div class="field"><label>Quantidade</label><input class="mf-qty" type="number" min="1" step="1" value="1" required></div>
+   <div class="field"><label>Preço unitário (R$)</label><input class="mf-unit" inputmode="decimal" required></div></div>
+   <div class="rowbtns"><strong class="mf-line"></strong><span class="sp"></span>
+   <button type="button" class="btn ghost small mf-del">Remover item</button></div>`;
+   rowsEl.appendChild(row);
+   const sel=row.querySelector('.mf-prod'),sizeSel=row.querySelector('.mf-size'),unit=row.querySelector('.mf-unit');
+   row.querySelector('.mf-search').oninput=e=>{const q=K.norm(e.target.value);
+    [...sel.options].forEach(o=>{if(o.value)o.hidden=!!q&&!K.norm(o.textContent).includes(q);});};
+   sel.onchange=()=>{const p=products.find(x=>String(x.id)===sel.value);
+    sizeSel.innerHTML=p?sizeOptions(p,K.SIZES.find(z=>K.stockOf(p,z)>0)):'';
+    if(p&&p.retail_price!=null)unit.value=String(p.retail_price).replace('.',',');
+    refreshTotals();};
+   row.querySelector('.mf-del').onclick=()=>{row.remove();refreshTotals();};
+   row.oninput=refreshTotals;refreshTotals();};
+  addRow();$('#mfAdd').onclick=addRow;$('#mf').oninput=refreshTotals;
   $('#mf').onsubmit=async e=>{e.preventDefault();const f=new FormData(e.target);
-   const total=K.parsePrice(f.get('total'));if(!(total>0))return $('#mfErr').textContent='Informe o valor.';
+   const items=[];let erro='';
+   rowsEl.querySelectorAll('.mf-row').forEach(r=>{const p=products.find(x=>String(x.id)===r.querySelector('.mf-prod').value);
+    const size=r.querySelector('.mf-size').value;
+    const qty=parseInt(r.querySelector('.mf-qty').value)||0;
+    const unit=K.parsePrice(r.querySelector('.mf-unit').value);
+    if(!p){erro='Escolha a camisa de cada item.';return;}
+    if(!size||qty<1){erro='Confira tamanho e quantidade dos itens.';return;}
+    if(!(unit>0)){erro='Informe o preço unitário de cada item.';return;}
+    if(qty>K.stockOf(p,size)){erro=`Estoque insuficiente: ${p.title||p.club} tam. ${size} tem ${K.stockOf(p,size)} peça(s).`;return;}
+    items.push({product_id:p.id,sku:p.sku||null,title:p.title||p.club||'',type:p.type||'',size,qty,
+     unit_price:unit,line_total:Math.round(qty*unit*100)/100,image_url:p.image_url||null});});
+   if(erro||!items.length)return $('#mfErr').textContent=erro||'Adicione ao menos um item.';
+   const total=Math.round(items.reduce((a,i)=>a+i.line_total,0)*100)/100;
    const discount=Math.min(total,Math.max(0,K.parsePrice(f.get('discount'))||0));
    if(f.get('date')>new Date().toISOString().slice(0,10))return $('#mfErr').textContent='Data futura não é permitida.';
    const row={code:'MANUAL-'+Date.now().toString(36).toUpperCase(),customer_name:f.get('name'),
     phone:f.get('phone'),email:'',type:'manual',status:'pagamento_confirmado',total,discount_amount:discount,
-    created_at:new Date(f.get('date')+'T12:00:00').toISOString(),
-    items:[{title:f.get('desc')||'Venda manual',type:'',size:'-',qty:1,unit_price:total,line_total:total}]};
-   if(C.demo){orders.unshift({id:'demo-'+Date.now(),...row});saveDemo();render();}
-   else{try{await AmoraDB.rpc(token,'create_manual_sale',{payload:row});await loadAll();}
-    catch(err){$('#mfErr').textContent=err.message;}}};};}
+    created_at:new Date(f.get('date')+'T12:00:00').toISOString(),items};
+   if(C.demo){items.forEach(i=>{const p=products.find(x=>String(x.id)===String(i.product_id));
+     if(p){p.stock=K.normalizeStock(p.stock);p.stock[i.size]=Math.max(0,p.stock[i.size]-i.qty);}});
+    orders.unshift({id:'demo-'+Date.now(),stock_deducted:true,...row});saveDemo();render();}
+   else{try{const res=await AmoraDB.rpc(token,'create_manual_sale',{payload:row});await loadAll();
+     if(res&&res.stock_deducted===false)toast('Venda registrada, mas o estoque NÃO baixou: falta rodar o SQL 012 no Supabase.');}
+    catch(err){$('#mfErr').textContent=err.message;}}}};}
 async function printOrder(o){let items=o.items||o.lines||[];
  if(!items.length&&!C.demo&&token){try{items=await AmoraDB.adminList(token,'order_items','&order_id=eq.'+o.id);o.items=items;}catch(e){}}
  const total=K.orderTotal(o);

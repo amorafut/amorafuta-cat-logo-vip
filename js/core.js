@@ -142,6 +142,11 @@ function labelsPerA4Sheet(wMm,hMm){const w=Math.max(1,Number(wMm)||50),h=Math.ma
 function expandLabels(lines){const out=[];
  for(const l of lines||[])for(let i=0;i<(parseInt(l.qty)||0);i++)out.push({...l,qty:1});
  return out;}
+/* Fonte do nome na etiqueta: maior tamanho (mm) que cabe em ate 2 linhas
+   na largura util, sem cortar. Largura media de caractere em negrito ~0,60em. */
+function labelTitleFontMm(text,wMm){const t=String(text||'').trim();const usable=Math.max(18,(Number(wMm)||50)-6);
+ if(!t)return 3.6;for(let f=3.6;f>=1.9;f-=0.1){const perLine=Math.max(4,Math.floor(usable/(0.60*f)));
+  if(Math.ceil(t.length/perLine)<=2)return Math.round(f*10)/10;}return 1.9;}
 const normLabelCode=s=>String(s||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
 /* Conferência da separação: casa o código lido com item do pedido (SKU+tamanho),
    respeitando a quantidade; checked = {indiceDoItem: qtdConferida}. */
@@ -154,5 +159,5 @@ function checkScan(items,code,checked){const alvo=normLabelCode(code);
   if(((checked||{})[i]||0)<(l.qty||1))return{ok:true,index:i,item:l,
    done:((checked||{})[i]||0)+1>=(l.qty||1)};}
  return{ok:false,reason:achou?'ja-conferido':'fora-do-pedido'};}
-const api={SIZES,normalizeStock,stockOf,RETAIL_SUGGESTION,norm,parsePrice,money,validatePhoneBR,validateProduct,priceCart,appliedLabel,shippingOf,totalLabel,discountOf,orderBase,orderTotal,effectiveDiscount,paymentLabel,pixPayload,validatePixPayload,crc16,idempotencyKey,dashboard,nextSku,labelCode,stockAdditions,CODE128_PATTERNS,code128Values,code128Modules,expandLabels,stockLabelGroups,labelsPerA4Sheet,normLabelCode,checkScan};
+const api={SIZES,normalizeStock,stockOf,RETAIL_SUGGESTION,norm,parsePrice,money,validatePhoneBR,validateProduct,priceCart,appliedLabel,shippingOf,totalLabel,discountOf,orderBase,orderTotal,effectiveDiscount,paymentLabel,pixPayload,validatePixPayload,crc16,idempotencyKey,dashboard,nextSku,labelCode,stockAdditions,CODE128_PATTERNS,code128Values,code128Modules,expandLabels,stockLabelGroups,labelsPerA4Sheet,labelTitleFontMm,normLabelCode,checkScan};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;g.AmoraCore=api;})(typeof window!=='undefined'?window:globalThis);
