@@ -52,7 +52,7 @@ async function loadAll(){
    wholesale_price:r.wholesale_defined_price??null,
    image_url:r.image_url||firstImage(r.images),images:imageList(r)}));
   const s=await AmoraDB.adminList(token,'store_settings','&limit=1');settings=s[0]||{id:1};}
- $('#login').hidden=true;$('#panel').hidden=false;$('#tabs').hidden=false;$('#logout').hidden=false;$('#topbar').hidden=false;render();}
+ $('#login').hidden=true;$('#panel').hidden=false;$('#tabs').hidden=false;$('#logout').hidden=false;$('#refreshBtn').hidden=false;$('#topbar').hidden=false;render();updateTopOffset();}
 function saveDemo(){if(!C.demo)return;localStorage.setItem('af_demo_products',JSON.stringify(products));
  localStorage.setItem('af_demo_orders',JSON.stringify(orders));
  localStorage.setItem('af_demo_settings',JSON.stringify(settings));}
@@ -809,6 +809,34 @@ function saveSession(r){token=r.access_token;refreshToken=r.refresh_token||refre
  if(refreshToken)sessionStorage.setItem('af_admin_refresh',refreshToken);}
 AmoraDB.setRefresh(async()=>{if(!refreshToken)return null;
  const r=await AmoraDB.refreshSession(refreshToken);saveSession(r);return token;});
+/* Botão Atualizar: recarrega produtos/pedidos/configurações sem recarregar
+   a página, mantendo aba, busca/filtros e posição de rolagem. Formulário
+   aberto com algo preenchido nunca é descartado em silêncio. */
+let refreshing=false;
+function formAbertoComDados(){
+ if(dirty)return true;
+ const mf=$('#mf');
+ if(mf){const itens=$('#mfItems');
+  if(itens&&itens.children.length)return true;
+  return [...mf.querySelectorAll('input,select')].some(el=>{
+   if(el.id==='mfQty')return el.value&&el.value!=='1';
+   return el.value&&String(el.value).trim()!=='';});}
+ const of=$('#oForm');return !!(of&&of.innerHTML.trim());}
+async function refreshPanel(){
+ if(refreshing)return;
+ if(formAbertoComDados()&&!confirm('Há um formulário aberto com alterações não salvas. Atualizar agora fecha esse formulário e perde o que foi digitado. Atualizar mesmo assim?'))return;
+ dirty=false;closeProductModal=null;document.body.classList.remove('modal-lock');
+ const btn=$('#refreshBtn'),y=window.scrollY;
+ const keep={};['oSearch','oStatusF','oTypeF'].forEach(id=>{const el=document.getElementById(id);if(el)keep[id]=el.value;});
+ refreshing=true;btn.disabled=true;btn.textContent='⟳ Atualizando…';
+ try{await loadAll();
+  Object.entries(keep).forEach(([id,v])=>{const el=document.getElementById(id);
+   if(el&&el.value!==v){el.value=v;el.dispatchEvent(new Event('input',{bubbles:true}));}});
+  window.scrollTo(0,y);
+  toast('Atualizado às '+new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})+' ✓');}
+ catch(err){toast('Não consegui atualizar agora. Confira a internet e tente de novo — os dados na tela continuam os de antes.');}
+ finally{refreshing=false;btn.disabled=false;btn.textContent='⟳ Atualizar';}}
+$('#refreshBtn').onclick=refreshPanel;
 $('#logout').onclick=async()=>{if(token&&!C.demo)await AmoraDB.signOut(token).catch(()=>{});
  sessionStorage.removeItem('af_admin_token');sessionStorage.removeItem('af_admin_refresh');location.reload();};
 $('#loginForm').onsubmit=async e=>{e.preventDefault();
