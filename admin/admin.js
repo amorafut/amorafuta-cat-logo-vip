@@ -631,7 +631,7 @@ async function shippingLabelAction(o,action,btn){
   if(btn){btn.disabled=false;btn.textContent=btn.dataset.txt||'Tentar de novo';}}}
 function manageOrder(o){$('#oForm').innerHTML=`<div class="card"><h2>${esc(o.code)} — ${esc(statusLabel(o.status))}</h2>
  ${o.status==='aguardando_confirmacao_valor'?`<form id="mt"><div class="notice warn">
- Atacado sem valor definido: salve o <strong>valor combinado no WhatsApp${K.shippingOf(o)?' (já incluindo o frete de '+K.money(o.shipping_price)+')':' (sem frete)'}</strong> para liberar Pix e confirmação. Se negociou desconto (ex.: acima de 20 peças), informe em R$ que ele sai do valor.
+ Atacado sem valor definido: salve o <strong>valor combinado no WhatsApp${K.shippingOf(o)?' (já incluindo o frete de '+K.money(o.shipping_price)+')':' (sem frete)'}</strong> para liberar Pix e confirmação. Se negociou desconto (ex.: 15/30+ peças), informe em R$ que ele sai do valor.
  <div class="field"><label>Valor combinado (R$)</label><input name="manual_total" inputmode="decimal" required></div>
  <div class="field"><label>Desconto (R$, opcional)</label><input name="discount" inputmode="decimal" placeholder="0,00" value="${K.discountOf(o)?String(K.discountOf(o)).replace('.',','):''}"><span class="mut" id="mtFinal"></span></div>
  <div class="field"><label>Detalhe do combinado (opcional)</label><input name="manual_note"></div>

@@ -133,13 +133,13 @@ function renderHome(){const pub=products.filter(p=>p.published!==false&&!isOut(p
  <div><strong>Pix na tela</strong><span>com código do pedido</span></div></div>
  <section class="wholesale-banner"><div class="six">6+<small>PEÇAS</small></div><div>
  <strong>ATACADO A PARTIR DE 6 PEÇAS</strong>
- <p>Pode misturar: modelos, times, tamanhos e versões contam juntos. Modelo com valor definido mostra o atacado embaixo do varejo; sem valor, consulte no WhatsApp.</p>
- <p class="wholesale-plus">Acima de 20 peças, preço ainda melhor — chama no WhatsApp pra negociar.</p>
- <a href="${waLink('Olá! Quero saber os valores de atacado a partir de 6 peças. E acima de 20 peças, como fica o preço?')}" target="_blank" rel="noopener">Consultar valores →</a></div></section>
+ <p>Pode misturar modelos, times, tamanhos e versões. Valor definido aparece embaixo do varejo; sem valor, consulte no WhatsApp.</p>
+ <p class="wholesale-plus">Com 15+ peças o preço melhora — e com 30+ melhora ainda mais. Chama no WhatsApp.</p>
+ <a href="${waLink('Olá! Quero saber os valores de atacado a partir de 6 peças — e com 15 ou 30 peças, como fica o preço?')}" target="_blank" rel="noopener">Consultar valores →</a></div></section>
  <div class="heroactions"><button class="btn pink" data-home="destaques">Ver destaques</button>
  <button class="btn outline" data-home="catalogo">Abrir catálogo</button></div>
  <div class="checkstrip"><span>✓ ${pub.length} modelos disponíveis</span><span>✓ Tamanhos conforme o estoque</span>
- <span>✓ Atacado a partir de 6 peças</span><span>✓ Acima de 20 peças, preço ainda melhor</span><span>✓ Atendimento no WhatsApp</span></div>
+ <span>✓ Atacado a partir de 6 peças</span><span>✓ 15+ e 30+ peças: preço ainda melhor</span><span>✓ Atendimento no WhatsApp</span></div>
  </section>
  ${shelf('Destaques',pub.filter(p=>p.featured),'destaques')}
  <div class="catblocks">${blocks.map(b=>`<button data-block="${b.kind}|${esc(b.value)}"><span>${esc(b.label)}</span><em>${b.count} modelos no catálogo →</em></button>`).join('')}</div>
@@ -578,7 +578,7 @@ function renderTrack(){$('#app').innerHTML=`<h1>Acompanhar pedido</h1>
    showList();
   }catch(err){$('#trErr').textContent=err.message;}};}
 function renderHelp(){$('#app').innerHTML=`<h1>Ajuda</h1>
- <h2>Atacado</h2><p>A partir de 6 peças, podendo misturar modelos, times, tamanhos e versões. O valor varia por modelo: quando definido pela loja, aparece na camisa; quando não, consulte no WhatsApp e o Pix só libera após a confirmação do total. Acima de 20 peças, preço ainda melhor — chama no WhatsApp pra negociar.</p>
+ <h2>Atacado</h2><p>A partir de 6 peças, misturando modelos, times, tamanhos e versões. O valor varia por modelo: definido, aparece na camisa; sem valor, consulte no WhatsApp e o Pix só libera após a confirmação do total. Com 15+ peças o preço melhora — e com 30+ melhora ainda mais.</p>
  <h2>Tamanhos</h2><p>P, M, G, GG, 2XL, 3XL e 4XL conforme estoque de cada modelo. Sem medidas conferidas publicadas — tire a dúvida no WhatsApp antes de fechar.</p>
  <h2>Entrega e frete</h2><p>No fechamento você pode digitar seu CEP e ver as opções de envio com preço e prazo estimado, somando o frete no total. Escolhendo uma opção de frete, você preenche nome completo, CPF e endereço de entrega no fechamento e a loja gera a etiqueta de envio pelo site; o código de rastreio aparece em “Acompanhar pedido”. Se preferir, finalize sem calcular e combine entrega/retirada no WhatsApp, sem preencher endereço.</p>
  <h2>Pagamento</h2><p>Pix na tela do pedido ou cartão de crédito parcelado pelo Mercado Pago, quando a loja tiver ativado. No Pix, confira favorecido e valor no app do banco. Os dados do cartão vão direto para o Mercado Pago, sem passar pela loja.</p>
