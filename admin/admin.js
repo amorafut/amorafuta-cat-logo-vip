@@ -239,6 +239,8 @@ function renderDash(){const d=K.dashboard(orders);
  const confirmed=orders.filter(o=>CONFIRMED_STATUSES.includes(o.status));
  const pieces=confirmed.reduce((a,o)=>a+(o.items||o.lines||[]).reduce((x,l)=>x+(l.qty||0),0),0);
  const pub=products.filter(p=>p.published);
+ const piecesInStock=products.reduce((a,p)=>a+stockTotal(p),0);
+ const modelsInStock=products.filter(p=>stockTotal(p)>0).length;
  const stat=(lbl,num,hint,cls)=>`<div class="stat ${cls||''}"><div class="lbl">${lbl}</div>
   <div class="num ${cls==='pinknum'?'pink':''}">${num}</div><div class="hint">${hint}</div></div>`;
  $('#tabOut').innerHTML=`<h1 class="page">Dashboard</h1>
@@ -253,7 +255,8 @@ function renderDash(){const d=K.dashboard(orders);
  ${stat('Aguardando pagamento',d.pending_orders,'pedidos pendentes','pinknum')}
  ${stat('Peças vendidas',pieces,'em vendas confirmadas')}
  ${stat('Ticket médio',d.confirmed_orders?K.money(d.revenue/d.confirmed_orders):K.money(0),d.confirmed_orders+' vendas confirmadas')}
- ${stat('Produtos publicados',pub.length,products.length+' cadastrados · '+(products.length-pub.length)+' em rascunho')}
+ ${stat('Produtos cadastrados',products.length,pub.length+' publicados · '+(products.length-pub.length)+' em rascunho')}
+ ${stat('Camisas em estoque',piecesInStock,'peças em '+modelsInStock+' modelo(s) com estoque')}
  ${stat('Estoque baixo',pub.filter(p=>stockTotal(p)>0&&stockTotal(p)<=2).length,'publicados com até 2 peças','pinknum')}
  ${stat('Esgotados',pub.filter(p=>stockTotal(p)<=0).length,'publicados sem estoque (ocultos na loja)')}
  </div>
