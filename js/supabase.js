@@ -47,5 +47,9 @@
     throw new Error(/jwt|exp.*claim|timestamp/i.test(m)
      ?'Sua sessão venceu. Toque em Sair, entre de novo e escolha a foto outra vez.':m);}
    return C.supabaseUrl+'/storage/v1/object/public/amora-product-images/'+path;},
-  async rpc(tok,name,args){return req('/rest/v1/rpc/'+name,{method:'POST',headers:authH(tok),body:JSON.stringify(args||{})});}
+  async rpc(tok,name,args){return req('/rest/v1/rpc/'+name,{method:'POST',headers:authH(tok),body:JSON.stringify(args||{})});},
+  /* Etiqueta SuperFrete: só painel logado; a função valida o admin. */
+  async shippingLabel(tok,orderId,action){return req('/functions/v1/etiqueta',
+   {method:'POST',headers:authH(tok),
+    body:JSON.stringify({order_id:orderId,action:action||'gerar'})});}
  };})(window);

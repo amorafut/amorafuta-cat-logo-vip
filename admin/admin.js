@@ -455,6 +455,7 @@ function renderOrders(){$('#tabOut').innerHTML=`<h1 class="page">Pedidos e venda
   <div class="mut">${esc(o.customer_name||'')} · ${esc(o.type)} · ${esc(statusLabel(o.status))} · ${new Date(o.created_at).toLocaleString('pt-BR')}</div>
   ${K.shippingOf(o)?`<div class="mut">Frete: ${esc(o.shipping_service)} · CEP ${esc(o.shipping_cep||'')} · ${K.money(o.shipping_price)}</div>`:''}
   ${K.paymentLabel(o)?`<div class="mut">Pagamento: ${esc(K.paymentLabel(o))}</div>`:''}
+  ${o.tracking_code?`<div class="mut">📦 Rastreio: <strong>${esc(o.tracking_code)}</strong>${o.superfrete_status?' · '+esc(K.superfreteStatusLabel(o.superfrete_status)):''}</div>`:''}
   ${K.effectiveDiscount(o)&&K.orderTotal(o)!=null?`<div class="mut">Subtotal: ${K.money(K.orderBase(o))} · <span style="color:#2e9e5b">Desconto: − ${K.money(K.effectiveDiscount(o))}</span></div>`:''}
   <div>${K.totalLabel(o)}: <strong>${K.orderTotal(o)!=null?K.money(K.orderTotal(o)):'a confirmar (ref. varejo '+K.money(o.reference_total||0)+')'}</strong></div>
   ${(o.items||o.lines||[]).map(l=>`<div class="mut">${l.image_url?`<img src="${esc(l.image_url)}" alt="" style="width:28px;height:36px;object-fit:cover;vertical-align:middle;border-radius:6px"> `:''}${esc(l.title)} · ${esc(l.type||'')} · tam. ${esc(l.size)} · ${l.qty} × ${K.money(l.unit_price)} (${esc(K.appliedLabel(o,l))})</div>`).join('')}
@@ -559,9 +560,56 @@ async function printOrder(o){let items=o.items||o.lines||[];
   ${K.shippingOf(o)?`<p>Frete (${esc(o.shipping_service)} · CEP ${esc(o.shipping_cep||'')}): ${K.money(o.shipping_price)}</p>`:''}
   ${K.effectiveDiscount(o)&&total!=null?`<p>Subtotal: ${K.money(K.orderBase(o))}<br>Desconto: − ${K.money(K.effectiveDiscount(o))}</p>`:''}
   <p class="print-total">${K.totalLabel(o)}: <strong>${total!=null?K.money(total):'a confirmar (ref. varejo '+K.money(o.reference_total||0)+')'}</strong></p>
-  <p>${K.shippingOf(o)?'Endereço completo combinado no WhatsApp.':'Frete/entrega a combinar no WhatsApp.'}</p></div>`;
+  ${o.ship_street?`<p><strong>Entrega:</strong> ${esc(o.ship_name||o.customer_name||'')} · CPF ${esc(K.formatDocument(o.customer_document||''))}<br>
+  ${esc(o.ship_street)}, ${esc(o.ship_number||'S/N')}${o.ship_complement?' — '+esc(o.ship_complement):''} · ${esc(o.ship_district||'')} · ${esc(o.ship_city||'')}/${esc(o.ship_state||'')} · CEP ${esc(K.maskCEP(o.shipping_cep||''))}</p>`:''}
+  ${o.tracking_code?`<p><strong>Rastreio:</strong> ${esc(o.tracking_code)}</p>`:''}
+  <p>${o.ship_street?'Etiqueta gerada a partir do site (SuperFrete).':K.shippingOf(o)?'Endereço completo combinado no WhatsApp.':'Frete/entrega a combinar no WhatsApp.'}</p></div>`;
  toast('Pedido pronto para imprimir.');
  setTimeout(()=>window.print(),60);}
+
+function labelSectionHtml(o){
+ const pago=['pagamento_confirmado','em_preparacao','enviado'].includes(o.status);
+ const temFrete=!!K.shippingOf(o),temEndereco=!!(o.ship_street&&o.customer_document);
+ let corpo='';
+ if(o.superfrete_order_id||o.tracking_code){
+  corpo=`<p>${o.superfrete_status?esc(K.superfreteStatusLabel(o.superfrete_status)):'Etiqueta SuperFrete'}${o.tracking_code?`<br>📦 Rastreio: <strong>${esc(o.tracking_code)}</strong>`:''}</p>
+  <div class="rowbtns">
+  ${o.label_url?`<a class="btn small" target="_blank" rel="noopener" href="${esc(o.label_url)}">🖨 Imprimir etiqueta (PDF)</a>`
+    :`<button type="button" class="btn small" id="sfPrint">🖨 Imprimir etiqueta (PDF)</button>`}
+  <button type="button" class="btn ghost small" id="sfRefresh">Atualizar rastreio</button>
+  ${o.superfrete_status==='pending'?`<button type="button" class="btn small" id="sfGen">Pagar etiqueta (saldo SuperFrete)</button>`:''}
+  </div>`;
+ }else if(pago&&temFrete&&temEndereco){
+  corpo=`<p class="mut">Gera e paga a etiqueta na SuperFrete com o saldo da carteira, sem sair do painel. Confira o endereço abaixo antes.</p>
+  <button type="button" class="btn" id="sfGen">Gerar etiqueta SuperFrete</button>`;
+ }else{
+  const falta=!pago?'o pagamento ser confirmado'
+   :!temFrete?'frete calculado no site (este foi combinado no WhatsApp)'
+   :'endereço completo/CPF do cliente (compra antiga ou combinada no WhatsApp)';
+  corpo=`<p class="mut">Etiqueta pelo site ainda não dá aqui: falta ${falta}. Nesse caso, gere pelo painel da SuperFrete.</p>`;
+ }
+ const endereco=temEndereco?`<p class="mut"><strong>Entrega:</strong> ${esc(o.ship_name||o.customer_name||'')} · CPF ${esc(K.formatDocument(o.customer_document))}<br>
+ ${esc(o.ship_street)}, ${esc(o.ship_number||'S/N')}${o.ship_complement?' — '+esc(o.ship_complement):''} · ${esc(o.ship_district||'')} · ${esc(o.ship_city||'')}/${esc(o.ship_state||'')} · CEP ${esc(K.maskCEP(o.shipping_cep||''))}</p>`:'';
+ return `<div class="notice" id="sfBox"><h3>Etiqueta de envio (SuperFrete)</h3>
+ ${endereco}${corpo}<p class="err" id="sfErr"></p><p class="mut" id="sfMsg"></p></div>`;}
+async function shippingLabelAction(o,action,btn){
+ const err=$('#sfErr'),msg=$('#sfMsg');if(err)err.textContent='';
+ if(btn){btn.disabled=true;btn.dataset.txt=btn.textContent;
+  btn.textContent=action==='gerar'?'Gerando etiqueta…':'Consultando…';}
+ try{
+  if(C.demo){o.superfrete_order_id='demo-etiqueta';o.superfrete_status='released';
+   o.tracking_code='DEMO123456789BR';o.label_url='';saveDemo();render();
+   toast('Etiqueta de demonstração gerada (nada real).');return;}
+  const r=await AmoraDB.shippingLabel(token,o.id,action);
+  o.superfrete_order_id=r.superfrete_order_id||o.superfrete_order_id;
+  o.superfrete_status=r.superfrete_status||o.superfrete_status;
+  o.tracking_code=r.tracking_code||o.tracking_code;
+  o.label_url=r.label_url||o.label_url;
+  toast(action==='gerar'?'Etiqueta gerada ✓':'Etiqueta atualizada ✓');
+  if(action==='imprimir'&&o.label_url)window.open(o.label_url,'_blank');
+  await loadAll();
+ }catch(e){if(err)err.textContent=e.message;
+  if(btn){btn.disabled=false;btn.textContent=btn.dataset.txt||'Tentar de novo';}}}
 function manageOrder(o){$('#oForm').innerHTML=`<div class="card"><h2>${esc(o.code)} — ${esc(statusLabel(o.status))}</h2>
  ${o.status==='aguardando_confirmacao_valor'?`<form id="mt"><div class="notice warn">
  Atacado sem valor definido: salve o <strong>valor combinado no WhatsApp${K.shippingOf(o)?' (já incluindo o frete de '+K.money(o.shipping_price)+')':' (sem frete)'}</strong> para liberar Pix e confirmação. Se negociou desconto (ex.: acima de 20 peças), informe em R$ que ele sai do valor.
@@ -584,12 +632,18 @@ function manageOrder(o){$('#oForm').innerHTML=`<div class="card"><h2>${esc(o.cod
  <input id="scanCode" placeholder="Leia o código de barras ou digite AF-0000-M" autocomplete="off">
  <span class="mut">O leitor funciona como teclado: leia a etiqueta da peça e ela marca conferida. Peça errada avisa na hora. Vale nesta visita.</span></div>
  <div id="scanList"></div><p id="scanMsg"></p>
+ ${labelSectionHtml(o)}
  <p class="mut">Confirmar pagamento baixa o estoque uma única vez (transação no servidor em produção).</p>
  <p class="err" id="oErr"></p>
  <button class="btn" id="oSave">Salvar status</button>
  <p><button class="btn ghost" id="oPrint">Imprimir pedido</button></p></div>`;
  const items=o.items||o.lines||[];
  $('#oPrint').onclick=()=>printOrder(o);
+ const sfGen=$('#sfGen');if(sfGen)sfGen.onclick=()=>{
+  if(confirm('Gerar e pagar a etiqueta deste pedido com o saldo da carteira SuperFrete?'))
+   shippingLabelAction(o,'gerar',sfGen);};
+ const sfPrint=$('#sfPrint');if(sfPrint)sfPrint.onclick=()=>shippingLabelAction(o,'imprimir',sfPrint);
+ const sfRefresh=$('#sfRefresh');if(sfRefresh)sfRefresh.onclick=()=>shippingLabelAction(o,'atualizar',sfRefresh);
  const drawScan=()=>{const checked=checkedByOrder[o.id]||{};
   $('#scanList').innerHTML=items.map((l,i)=>`<div class="mut">${(checked[i]||0)>=(l.qty||1)?'✅':'⬜'}
    ${esc(l.title)} · tam. ${esc(l.size)} · ${checked[i]||0}/${l.qty||1} conferida(s)${l.sku?' · '+esc(K.labelCode(l.sku,l.size)):''}</div>`).join('');};
@@ -662,16 +716,74 @@ function renderPix(){const s=settings||{};
   try{await save(row);}catch(err){$('#pixErr').textContent=err.message;}};
  $('#pixClear').onclick=async()=>{if(confirm('Limpar a chave Pix? O checkout volta a mostrar “a cadastrar”.'))
   await save({pix_key:'',pix_name:'',pix_city:''});};}
-function renderSettings(){const s=settings||{};
+function renderSettings(){const s=settings||{},sd=s.sender||{};
  $('#tabOut').innerHTML=`<h1 class="page">Configurações</h1><p class="sub">O básico da loja, sem formulário gigante.</p><div class="card"><form id="setForm">
  <div class="field"><label>WhatsApp comercial (com DDI+DDD)</label><input name="whatsapp" value="${esc(s.whatsapp||C.whatsapp)}"></div>
  <div class="field"><label>Instagram</label><input name="instagram" value="${esc(s.instagram||C.instagram)}"></div>
  <button class="btn">Salvar configurações</button></form></div>
- <p class="notice">Preços de varejo/atacado e estoque ficam em Produtos. Pix fica na aba Pix.</p>`;
+ <div class="card"><h2>Remetente das etiquetas (SuperFrete)</h2>
+ <p class="sub">Quem posta as camisas. É daqui que sai a etiqueta gerada pelo site — confira CEP e endereço. Só você vê estes dados no painel.</p>
+ <form id="senderForm">
+ <div class="field"><label>Nome completo do remetente</label>
+ <input name="name" value="${esc(sd.name||'')}" placeholder="Nome e sobrenome"></div>
+ <div class="field"><label>CPF ou CNPJ do remetente (opcional)</label>
+ <input name="document" inputmode="numeric" value="${esc(sd.document?K.formatDocument(sd.document):'')}" placeholder="Vazio = usa o documento da conta SuperFrete"></div>
+ <div class="field"><label>CEP de origem</label>
+ <input name="cep" inputmode="numeric" maxlength="9" value="${esc(sd.cep?K.maskCEP(sd.cep):'60347-540')}"></div>
+ <div class="field"><label>Rua / avenida</label><input name="street" value="${esc(sd.street||'')}"></div>
+ <div class="filters"><div class="field"><label>Número</label>
+ <input name="number" value="${esc(sd.number||'')}"></div>
+ <div class="field"><label>Complemento (opcional)</label>
+ <input name="complement" value="${esc(sd.complement||'')}"></div></div>
+ <div class="field"><label>Bairro</label><input name="district" value="${esc(sd.district||'')}"></div>
+ <div class="filters"><div class="field"><label>Cidade</label>
+ <input name="city" value="${esc(sd.city||'Fortaleza')}"></div>
+ <div class="field"><label>Estado (UF)</label><select name="state">
+ <option value="">UF</option>${K.UFS.map(u=>`<option ${(sd.state||'CE')===u?'selected':''}>${u}</option>`).join('')}</select></div></div>
+ <div class="field"><label>Telefone do remetente</label>
+ <input name="phone" inputmode="tel" value="${esc(sd.phone||'85 99802-2643')}"></div>
+ <div class="field"><label>E-mail do remetente</label>
+ <input name="email" type="email" value="${esc(sd.email||'')}"></div>
+ <p class="mut" id="senderCepMsg">Digite o CEP e saia do campo para preencher rua/bairro/cidade, se der.</p>
+ <p class="err" id="senderErr"></p>
+ <button class="btn">Salvar remetente</button></form></div>
+ <p class="notice">Preços de varejo/atacado e estoque ficam em Produtos. Pix fica na aba Pix. Para gerar etiqueta, mantenha saldo na carteira da SuperFrete.</p>`;
  $('#setForm').onsubmit=async e=>{e.preventDefault();const f=new FormData(e.target);
   const row={whatsapp:f.get('whatsapp').replace(/\D/g,''),instagram:f.get('instagram').trim()};
   if(C.demo){settings={...settings,...row};saveDemo();toast('Ajustes salvos (demonstração).');}
-  else{await AmoraDB.adminUpsert(token,'store_settings',{id:1,...row});toast('Ajustes salvos ✓');await loadAll();}};}
+  else{await AmoraDB.adminUpsert(token,'store_settings',{id:1,...row});toast('Ajustes salvos ✓');await loadAll();}};
+ const sf=$('#senderForm');
+ sf.cep.oninput=e=>{e.target.value=K.maskCEP(e.target.value);};
+ sf.cep.onblur=async e=>{const cep=e.target.value.replace(/\D/g,'');
+  if(cep.length!==8)return;
+  try{const d=await(await fetch('https://viacep.com.br/ws/'+cep+'/json/')).json();
+   if(d&&!d.erro){if(d.logradouro&&!sf.street.value)sf.street.value=d.logradouro;
+    if(d.bairro&&!sf.district.value)sf.district.value=d.bairro;
+    if(d.localidade)sf.city.value=d.localidade;if(d.uf)sf.state.value=d.uf;
+    $('#senderCepMsg').textContent='Endereço preenchido pelo CEP — confira rua e número.';}
+  }catch(err){/* sem ViaCEP, digita na mão */}};
+ sf.onsubmit=async e=>{e.preventDefault();const f=new FormData(sf);
+  const sender={name:f.get('name').trim(),document:f.get('document').replace(/\D/g,''),
+   cep:f.get('cep').replace(/\D/g,''),street:f.get('street').trim(),
+   number:f.get('number').trim(),complement:f.get('complement').trim(),
+   district:f.get('district').trim(),city:f.get('city').trim(),
+   state:f.get('state'),phone:f.get('phone').replace(/\D/g,''),
+   email:f.get('email').trim()};
+  const err=m=>{$('#senderErr').textContent=m;};
+  if(!K.fullNameOk(sender.name))return err('Informe nome e sobrenome do remetente.');
+  if(sender.document){const v=sender.document.length===11?K.validateCPF(sender.document)
+    :sender.document.length===14?K.validateCNPJ(sender.document):{ok:false,error:'CPF/CNPJ inválido.'};
+   if(!v.ok)return err(v.error);}
+  if(sender.cep.length!==8)return err('Informe o CEP de origem com 8 dígitos.');
+  if(sender.street.length<3)return err('Informe a rua do remetente.');
+  if(sender.district.length<2)return err('Informe o bairro do remetente.');
+  if(sender.city.length<2||!K.UFS.includes(sender.state))return err('Confira cidade e estado (UF) do remetente.');
+  try{
+   if(C.demo){settings={...settings,sender};saveDemo();toast('Remetente salvo (demonstração).');}
+   else{await AmoraDB.adminUpsert(token,'store_settings',{id:1,sender});
+    toast('Remetente salvo ✓ Já dá para gerar etiqueta no pedido pago.');await loadAll();}
+  }catch(ex){err(/sender|column/i.test(ex.message)
+   ?'Falta rodar o SQL 013 no Supabase para guardar o remetente.':ex.message);}};}
 $('#tabs').querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{
  if(dirty&&!confirm('Há alterações não salvas. Sair mesmo assim?'))return;dirty=false;tab=b.dataset.tab;render();});
 window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();}});

@@ -219,7 +219,7 @@ function summaryHtml(pr,ship){const shipPrice=ship?ship.price:0;return `
  ${pr.type==='atacado'&&!pr.blocked?`<div class="notice ok">Atacado aplicado por modelo. Você economiza ${K.money(pr.savings)} em relação ao varejo.</div>`:''}
  ${ship?`<p>Camisas: ${pr.blocked?'a confirmar':K.money(pr.total)}<br>Frete (${esc(ship.service)}): ${K.money(ship.price)}</p>`:''}
  <p><strong>Total ${pr.blocked?'(a confirmar)':ship?'(com frete)':''}: ${pr.blocked?'—':K.money(pr.total+shipPrice)}</strong><br>
- <span class="mut">${ship?'Frete calculado pelo CEP informado. Endereço completo você passa no WhatsApp.':'Frete a combinar no WhatsApp — não está incluído neste total e não é grátis.'}</span></p>`;}
+ <span class="mut">${ship?'Frete calculado pelo CEP informado. Preencha os dados de entrega abaixo para a loja gerar sua etiqueta de envio.':'Frete a combinar no WhatsApp — não está incluído neste total e não é grátis.'}</span></p>`;}
 function renderCart(){const pr=K.priceCart(cart);
  $('#app').innerHTML=`<h1>Sacola</h1>${cart.length?pr.lines.map(l=>lineHtml(l,true,pr)).join('')+summaryHtml(pr)+
  `<button class="btn" id="goCheckout">Finalizar pedido</button>`:'<p class="notice">Sua sacola está vazia.</p>'}`;
@@ -244,25 +244,76 @@ function freightOptionsHtml(f){return f.options.map((o,i)=>`
  <span><strong>Combinar no WhatsApp</strong> <span class="mut">· retirada ou frete a combinar</span></span><strong>—</strong></label>`;}
 const selectedShip=pr=>{const f=freight&&freight.qty===pr.qty?freight:null;
  if(!f||f.selected==null||f.selected<0)return null;const o=f.options[f.selected];
- return o?{cep:f.cep.replace(/\D/g,''),service:(o.transportadora+' '+o.servico).trim(),price:o.preco}:null;};
+ return o?{cep:f.cep.replace(/\D/g,''),service:(o.transportadora+' '+o.servico).trim(),service_id:o.servico_id||K.superfreteServiceId(o.servico),price:o.preco}:null;};
+
+/* Dados de entrega: só quando o cliente escolhe frete calculado
+   (a etiqueta SuperFrete é gerada a partir do site). "Combinar no
+   WhatsApp"/retirada segue sem endereço completo, como antes.
+   ViaCEP é só ajuda: se falhar/sem internet, digita tudo na mão. */
+function deliveryHtml(){return `<div class="notice" id="deliveryBox" hidden>
+ <h3>Dados de entrega</h3>
+ <p class="mut">Para a loja gerar sua etiqueta de envio. Confira com calma: é para este endereço que a camisa vai.</p>
+ <div class="field"><label for="dlName">Nome completo de quem vai receber</label>
+ <input id="dlName" autocomplete="name" placeholder="Nome e sobrenome"></div>
+ <div class="field"><label for="dlDoc">CPF de quem vai receber</label>
+ <input id="dlDoc" inputmode="numeric" autocomplete="off" placeholder="000.000.000-00" maxlength="14">
+ <span class="mut">A transportadora exige o CPF do destinatário para emitir a etiqueta.</span></div>
+ <div class="field"><label for="dlCep">CEP de entrega</label>
+ <input id="dlCep" inputmode="numeric" autocomplete="postal-code" placeholder="60000-000" maxlength="9"></div>
+ <div class="field"><label for="dlStreet">Rua / avenida</label>
+ <input id="dlStreet" autocomplete="address-line1"></div>
+ <div style="display:flex;gap:8px">
+ <div class="field" style="flex:1"><label for="dlNumber">Número</label>
+ <input id="dlNumber" autocomplete="address-line2" placeholder="Ex.: 123 ou S/N"></div>
+ <div class="field" style="flex:2"><label for="dlComplement">Complemento (opcional)</label>
+ <input id="dlComplement" placeholder="Apto, bloco, ponto de referência…"></div></div>
+ <div class="field"><label for="dlDistrict">Bairro</label><input id="dlDistrict"></div>
+ <div style="display:flex;gap:8px">
+ <div class="field" style="flex:2"><label for="dlCity">Cidade</label><input id="dlCity"></div>
+ <div class="field" style="flex:1"><label for="dlState">Estado (UF)</label>
+ <select id="dlState"><option value="">UF</option>${K.UFS.map(u=>`<option>${u}</option>`).join('')}</select></div></div>
+ <p class="mut" id="dlCepMsg"></p></div>`;}
+async function fillByCep(cep){const msg=$('#dlCepMsg');
+ try{const r=await fetch('https://viacep.com.br/ws/'+cep+'/json/');
+  const d=await r.json().catch(()=>null);
+  if(!d||d.erro){if(msg)msg.textContent='CEP não encontrado na busca automática — confira o CEP ou digite o endereço na mão.';return;}
+  const set=(id,v)=>{const el=$(id);if(el&&v&&!el.value.trim())el.value=v;};
+  set('#dlStreet',d.logradouro);set('#dlDistrict',d.bairro);
+  set('#dlCity',d.localidade);if(d.uf)$('#dlState').value=d.uf;
+  if(msg)msg.textContent='Endereço preenchido pelo CEP — confira rua, número e bairro.';
+ }catch(e){if(msg)msg.textContent='Não deu para buscar o endereço pelo CEP agora — digite na mão, sem problema.';}}
+const deliveryValues=()=>({name:$('#dlName').value,document:$('#dlDoc').value,
+ cep:$('#dlCep').value,street:$('#dlStreet').value,number:$('#dlNumber').value,
+ complement:$('#dlComplement').value,district:$('#dlDistrict').value,
+ city:$('#dlCity').value,state:$('#dlState').value});
 function renderCheckout(){const pr=K.priceCart(cart);if(!cart.length){view={name:'cart'};return render();}
  if(freight&&freight.qty!==pr.qty)freight=null;
  const ship=selectedShip(pr);
  $('#app').innerHTML=`<h1>Finalizar pedido</h1>${pr.lines.map(l=>lineHtml(l,true,pr)).join('')}
  <div id="ckSummary">${summaryHtml(pr,ship)}</div>${freightHtml(pr)}
  <form id="ck" novalidate>
- <div class="field"><label for="ckName">Nome</label><input id="ckName" autocomplete="name" required></div>
+ <div class="field"><label for="ckName">Seu nome</label><input id="ckName" autocomplete="name" required></div>
  <div class="field"><label for="ckPhone">Telefone / WhatsApp (com DDD)</label><input id="ckPhone" inputmode="tel" autocomplete="tel" placeholder="85 99999-9999" required></div>
  <div class="field"><label for="ckEmail">E-mail</label><input id="ckEmail" type="email" autocomplete="email" required></div>
- <p class="mut">Só guardamos nome, telefone e e-mail para você acompanhar o pedido. Endereço completo é combinado no WhatsApp.</p>
+ ${deliveryHtml()}
+ <p class="mut" id="ckPrivacy">Guardamos nome, telefone e e-mail para você acompanhar o pedido. Com frete calculado, guardamos também CPF e endereço de entrega só para gerar a etiqueta de envio.</p>
  <p class="err" id="ckErr"></p>
  <button class="btn" id="ckBtn" type="submit">Confirmar pedido${pr.blocked?'':' — '+K.money(pr.total+(ship?ship.price:0))}</button></form>`;
  const refreshTotals=()=>{const p2=K.priceCart(cart),s2=selectedShip(p2);
   $('#ckSummary').innerHTML=summaryHtml(p2,s2);
   $('#ckBtn').textContent='Confirmar pedido'+(p2.blocked?'':' — '+K.money(p2.total+(s2?s2.price:0)));};
+ const toggleDelivery=()=>{const s2=selectedShip(K.priceCart(cart));
+   $('#deliveryBox').hidden=!s2;
+   if(s2){if(!$('#dlName').value.trim())$('#dlName').value=$('#ckName').value;
+    $('#dlCep').value=K.maskCEP(s2.cep);}};
  const bindShip=()=>{$('#app').querySelectorAll('input[name=ship]').forEach(r=>r.onchange=()=>{
-   if(freight)freight.selected=Number(r.value);refreshTotals();});};
- bindShip();
+   if(freight)freight.selected=Number(r.value);refreshTotals();toggleDelivery();});};
+ bindShip();toggleDelivery();
+ $('#dlDoc').oninput=e=>{e.target.value=K.maskCPF(e.target.value);};
+ $('#dlCep').oninput=e=>{e.target.value=K.maskCEP(e.target.value);};
+ $('#dlCep').onblur=e=>{const cep=e.target.value.replace(/\D/g,'');
+  if(cep.length===8)fillByCep(cep);};
+ $('#ckCep').oninput=e=>{e.target.value=K.maskCEP(e.target.value);};
  $('#ckFrete').onclick=async()=>{const cep=$('#ckCep').value.replace(/\D/g,'');
   $('#freightErr').textContent='';
   if(cep.length!==8)return $('#freightErr').textContent='Informe um CEP válido com 8 dígitos.';
@@ -272,8 +323,8 @@ function renderCheckout(){const pr=K.priceCart(cart);if(!cart.length){view={name
    const r=await AmoraDB.quoteFreight(cep,pr.qty,pr.blocked?pr.reference_total:pr.total);
    if(!r||!Array.isArray(r.opcoes)||!r.opcoes.length)throw new Error('sem opções');
    freight={cep,qty:pr.qty,options:r.opcoes,selected:0};
-   $('#freightOut').innerHTML=freightOptionsHtml(freight);bindShip();refreshTotals();
-  }catch(e){freight=null;refreshTotals();
+   $('#freightOut').innerHTML=freightOptionsHtml(freight);bindShip();refreshTotals();toggleDelivery();fillByCep(cep);
+  }catch(e){freight=null;refreshTotals();toggleDelivery();
    $('#freightOut').innerHTML='<p class="mut">Não foi possível calcular o frete agora — sem problema: finalize o pedido e combine o frete no WhatsApp.</p>';}
   btn.disabled=false;btn.textContent='Calcular frete';};
  const op=(attr,fn)=>$('#app').querySelectorAll('['+attr+']').forEach(b=>b.onclick=()=>{const[id,size]=b.getAttribute(attr).split('|');
@@ -290,16 +341,27 @@ function renderCheckout(){const pr=K.priceCart(cart);if(!cart.length){view={name
   if(!ph.ok)return $('#ckErr').textContent=ph.error;
   if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email))return $('#ckErr').textContent='Informe um e-mail válido.';
   const shipNow=selectedShip(K.priceCart(cart));
+  let delivery=null;
+  if(shipNow){const dv=K.validateDelivery(deliveryValues());
+   if(!dv.ok)return $('#ckErr').textContent=dv.error;
+   if(dv.payload.cep!==shipNow.cep)
+    return $('#ckErr').textContent='O CEP de entrega está diferente do CEP cotado. Calcule o frete de novo com o CEP certo.';
+   delivery=dv.payload;}
   sending=true;$('#ckBtn').disabled=true;$('#ckBtn').textContent='Registrando…';
   const payload={customer_name:name,phone:ph.digits,email,
    idempotency_key:K.idempotencyKey(cart,ph.digits,ckNonce)+(shipNow?'-f'+shipNow.price:''),
    items:cart.map(i=>({product_id:i.product_id,size:i.size,qty:i.qty}))};
-  if(shipNow)payload.shipping=shipNow;
+  if(shipNow){payload.shipping=shipNow;payload.delivery=delivery;}
   try{
    if(C.demo){lastOrder={code:'DEMO-'+Date.now().toString(36).toUpperCase(),type:pr.type,status:pr.status,
      total:pr.total==null?null:pr.total+(shipNow?shipNow.price:0),reference_total:pr.reference_total,
      shipping_price:shipNow?shipNow.price:null,shipping_service:shipNow?shipNow.service:null,
-     shipping_cep:shipNow?shipNow.cep:null,created_at:new Date().toISOString(),lines:pr.lines,
+     shipping_cep:shipNow?shipNow.cep:null,shipping_service_id:shipNow?shipNow.service_id:null,
+     customer_document:delivery?delivery.document:null,ship_name:delivery?delivery.name:null,
+     ship_street:delivery?delivery.street:null,ship_number:delivery?delivery.number:null,
+     ship_complement:delivery?delivery.complement:null,ship_district:delivery?delivery.district:null,
+     ship_city:delivery?delivery.city:null,ship_state:delivery?delivery.state:null,
+     created_at:new Date().toISOString(),lines:pr.lines,
      customer_name:name,phone:ph.digits,email,demo:true};
     const all=JSON.parse(localStorage.getItem('af_demo_orders')||'[]');all.push(lastOrder);
     localStorage.setItem('af_demo_orders',JSON.stringify(all));}
@@ -313,7 +375,9 @@ function renderCheckout(){const pr=K.priceCart(cart);if(!cart.length){view={name
     lastOrder.lines=pr.lines;
     /* Se o banco ainda não grava frete (SQL 008 pendente), o total do Pix
        é o do servidor (sem frete): avisa honesto em vez de prometer. */
-    if(shipNow&&Number(lastOrder.shipping_price)!==shipNow.price)lastOrder.shipping_pending=true;}
+    if(shipNow&&Number(lastOrder.shipping_price)!==shipNow.price)lastOrder.shipping_pending=true;
+    /* SQL 013 pendente: endereço não gravou — avisa honesto p/ passar no WhatsApp. */
+    if(shipNow&&delivery&&!lastOrder.ship_city)lastOrder.delivery_pending=true;}
    cart=[];saveCart();freight=null;view={name:'order'};render();window.scrollTo(0,0);
   }catch(err){$('#ckErr').textContent='Não foi possível registrar: '+err.message+' Tente de novo ou fale no WhatsApp.';
    sending=false;$('#ckBtn').disabled=false;$('#ckBtn').textContent='Confirmar pedido';}};}
@@ -400,6 +464,15 @@ function totalsHtml(o){const base=K.orderBase(o),d=K.effectiveDiscount(o),t=K.or
  if(t===null)return `${K.totalLabel(o)}: <strong>a confirmar no WhatsApp</strong>`;
  if(!d)return `${K.totalLabel(o)}: <strong>${K.money(t)}</strong>`;
  return `Subtotal: ${K.money(base)}<br><span style="color:#2e9e5b">Desconto: − ${K.money(d)}</span><br>${K.totalLabel(o)}: <strong>${K.money(t)}</strong>`;}
+/* Entrega/rastreio p/ cliente: só cidade/UF + código (CPF/endereço
+   detalhado nunca voltam do servidor nas consultas públicas). */
+function deliveryTrackHtml(o){if(!K.shippingOf(o)&&!o.tracking_code)return '';
+ const dest=o.ship_city?`Entrega em ${esc(o.ship_city)}${o.ship_state?'/'+esc(o.ship_state):''}`:'';
+ const st=o.superfrete_status?K.superfreteStatusLabel(o.superfrete_status):'';
+ if(o.tracking_code)return `<div class="notice ok"><strong>📦 Código de rastreio: ${esc(o.tracking_code)}</strong><br>
+ ${dest?dest+'<br>':''}${st?esc(st)+'<br>':''}<span class="mut">Acompanhe pelo site da transportadora com esse código.</span></div>`;
+ if(dest||st)return `<div class="notice">${dest?'<strong>'+dest+'</strong><br>':''}${st?esc(st):'Etiqueta de envio será gerada pela loja após a confirmação do pagamento.'}</div>`;
+ return '';}
 async function printCustomerOrder(o){const items=o.lines||o.items||[];
  const total=K.orderTotal(o);
  let area=document.getElementById('printArea');
@@ -418,7 +491,8 @@ async function printCustomerOrder(o){const items=o.lines||o.items||[];
   ${K.shippingOf(o)?`<p>Frete (${esc(o.shipping_service)}${o.shipping_cep?' · CEP '+esc(o.shipping_cep):''}): ${K.money(o.shipping_price)}</p>`:''}
   ${K.effectiveDiscount(o)&&total!=null?`<p>Subtotal: ${K.money(K.orderBase(o))}<br>Desconto: − ${K.money(K.effectiveDiscount(o))}</p>`:''}
   <p class="print-total">${K.totalLabel(o)}: <strong>${total!=null?K.money(total):'a confirmar no WhatsApp'}</strong></p>
-  <p>${K.shippingOf(o)?'Endereço completo combinado no WhatsApp da loja.':'Frete/entrega a combinar no WhatsApp da loja.'}</p></div>`;
+  ${o.ship_city?`<p><strong>Entrega:</strong> ${esc(o.ship_city)}${o.ship_state?'/'+esc(o.ship_state):''}${o.tracking_code?` · <strong>Rastreio:</strong> ${esc(o.tracking_code)}`:''}</p>`:''}
+  <p>${o.ship_city?'Endereço de entrega informado no site.':K.shippingOf(o)?'Endereço completo combinado no WhatsApp da loja.':'Frete/entrega a combinar no WhatsApp da loja.'}</p></div>`;
  document.body.classList.add('printing-order');
  const cleanup=()=>{document.body.classList.remove('printing-order');};
  window.addEventListener('afterprint',cleanup,{once:true});
@@ -433,7 +507,7 @@ function renderOrder(){const o=lastOrder;if(!o){view={name:'home'};return render
   (K.shippingOf(o)?`\nFrete (${o.shipping_service}): ${K.money(o.shipping_price)}`:'')+
   (K.effectiveDiscount(o)?`\nSubtotal: ${K.money(K.orderBase(o))}\nDesconto: − ${K.money(K.effectiveDiscount(o))}`:'')+
   `\n${K.totalLabel(o)}: ${K.orderTotal(o)!=null?K.money(K.orderTotal(o)):'a confirmar'}\nNome: ${o.customer_name||''}\n`+
-  (K.shippingOf(o)?'Vou passar o endereço completo.':'Quero combinar o frete/entrega.');
+  (o.ship_city?'Endereço de entrega informado no site.':K.shippingOf(o)?'Vou passar o endereço completo.':'Quero combinar o frete/entrega.');
  $('#app').innerHTML=`<h1>Pedido registrado ✓</h1>
  ${o.demo?'<p class="notice warn"><strong>Demonstração:</strong> este pedido só existe neste aparelho.</p>':''}
  <div class="notice"><strong>Código: ${esc(o.code)}</strong><br>Tipo: ${esc(o.type)} · Status: ${esc(statusLabel(o.status))}<br>
@@ -441,6 +515,8 @@ function renderOrder(){const o=lastOrder;if(!o){view={name:'home'};return render
  ${K.shippingOf(o)?`Frete (${esc(o.shipping_service)}): ${K.money(o.shipping_price)}<br>`:''}
  ${totalsHtml(o)}</div>
  ${o.shipping_pending?'<p class="notice warn">O frete calculado ainda não entrou neste total — combine o valor do envio no WhatsApp antes de pagar a diferença.</p>':''}
+ ${o.delivery_pending?'<p class="notice warn">Seu endereço de entrega ainda não ficou gravado no pedido — passe o endereço completo no WhatsApp da loja para o envio.</p>':''}
+ ${deliveryTrackHtml(o)}
  ${(o.lines||[]).map(l=>lineHtml(l,false,o)).join('')}${payHtml(o)}
  <p><a class="btn wa" style="display:block;text-align:center;text-decoration:none" href="${waLink(msg)}" target="_blank" rel="noopener">Continuar no WhatsApp da loja</a></p>
  <p><button type="button" class="btn ghost noprint" id="printOrderBtn">🖨 Imprimir pedido / salvar PDF</button></p>
@@ -484,7 +560,7 @@ function renderTrack(){$('#app').innerHTML=`<h1>Acompanhar pedido</h1>
   Data: ${new Date(o.created_at).toLocaleString('pt-BR')}<br>
   ${K.shippingOf(o)?`Frete (${esc(o.shipping_service)}): ${K.money(o.shipping_price)}<br>`:''}
   ${totalsHtml(o)}</div>
-  ${(lastOrder.lines).map(l=>lineHtml({...l,unit_price:l.unit_price,line_total:l.line_total},false,o)).join('')}${payHtml(lastOrder)}
+  ${(lastOrder.lines).map(l=>lineHtml({...l,unit_price:l.unit_price,line_total:l.line_total},false,o)).join('')}${deliveryTrackHtml(o)}${payHtml(lastOrder)}
   <p><button type="button" class="btn noprint" id="trPrint">🖨 Imprimir pedido</button></p>`;
   $('#trBack').onclick=showList;
   $('#trPrint').onclick=()=>printCustomerOrder(lastOrder);
@@ -504,7 +580,7 @@ function renderTrack(){$('#app').innerHTML=`<h1>Acompanhar pedido</h1>
 function renderHelp(){$('#app').innerHTML=`<h1>Ajuda</h1>
  <h2>Atacado</h2><p>A partir de 6 peças, podendo misturar modelos, times, tamanhos e versões. O valor varia por modelo: quando definido pela loja, aparece na camisa; quando não, consulte no WhatsApp e o Pix só libera após a confirmação do total. Acima de 20 peças, preço ainda melhor — chama no WhatsApp pra negociar.</p>
  <h2>Tamanhos</h2><p>P, M, G, GG, 2XL, 3XL e 4XL conforme estoque de cada modelo. Sem medidas conferidas publicadas — tire a dúvida no WhatsApp antes de fechar.</p>
- <h2>Entrega e frete</h2><p>No fechamento você pode digitar seu CEP e ver as opções de envio com preço e prazo estimado, somando o frete no total. Se preferir, finalize sem calcular e combine entrega/retirada no WhatsApp. O endereço completo é sempre combinado no WhatsApp.</p>
+ <h2>Entrega e frete</h2><p>No fechamento você pode digitar seu CEP e ver as opções de envio com preço e prazo estimado, somando o frete no total. Escolhendo uma opção de frete, você preenche nome completo, CPF e endereço de entrega no fechamento e a loja gera a etiqueta de envio pelo site; o código de rastreio aparece em “Acompanhar pedido”. Se preferir, finalize sem calcular e combine entrega/retirada no WhatsApp, sem preencher endereço.</p>
  <h2>Pagamento</h2><p>Pix na tela do pedido ou cartão de crédito parcelado pelo Mercado Pago, quando a loja tiver ativado. No Pix, confira favorecido e valor no app do banco. Os dados do cartão vão direto para o Mercado Pago, sem passar pela loja.</p>
  <h2>Trocas</h2><p>Fale no WhatsApp da loja para combinar; não há regra automática publicada aqui.</p>
  <p><a href="${waLink('Olá! Preciso de ajuda com um pedido/camisa.')}" target="_blank" rel="noopener">Falar no WhatsApp ${C.whatsappDisplay}</a></p>`;}

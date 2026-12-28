@@ -159,5 +159,56 @@ function checkScan(items,code,checked){const alvo=normLabelCode(code);
   if(((checked||{})[i]||0)<(l.qty||1))return{ok:true,index:i,item:l,
    done:((checked||{})[i]||0)+1>=(l.qty||1)};}
  return{ok:false,reason:achou?'ja-conferido':'fora-do-pedido'};}
-const api={SIZES,normalizeStock,stockOf,RETAIL_SUGGESTION,norm,parsePrice,money,validatePhoneBR,validateProduct,priceCart,appliedLabel,shippingOf,totalLabel,discountOf,orderBase,orderTotal,effectiveDiscount,paymentLabel,pixPayload,validatePixPayload,crc16,idempotencyKey,dashboard,nextSku,labelCode,stockAdditions,CODE128_PATTERNS,code128Values,code128Modules,expandLabels,stockLabelGroups,labelsPerA4Sheet,labelTitleFontMm,normLabelCode,checkScan};
+/* ---- Entrega / etiqueta SuperFrete ---- */
+const UFS=['AC','AL','AP','AM','BA','CE','DF','ES','GO','MA','MT','MS','MG','PA','PB','PR','PE','PI','RJ','RN','RS','RO','RR','SC','SP','SE','TO'];
+const digitsOnly=v=>String(v||'').replace(/\D/g,'');
+function validateCPF(v){const d=digitsOnly(v);
+ if(d.length!==11||/^(\d)\1{10}$/.test(d))return{ok:false,error:'Informe um CPF válido com 11 dígitos.'};
+ for(const t of[9,10]){let s=0;for(let i=0;i<t;i++)s+=Number(d[i])*(t+1-i);
+  if(((s*10)%11)%10!==Number(d[t]))return{ok:false,error:'CPF não confere — confira os números digitados.'};}
+ return{ok:true,digits:d,display:d.slice(0,3)+'.'+d.slice(3,6)+'.'+d.slice(6,9)+'-'+d.slice(9)};}
+function validateCNPJ(v){const d=digitsOnly(v);
+ if(d.length!==14||/^(\d)\1{13}$/.test(d))return{ok:false,error:'CNPJ inválido.'};
+ for(const t of[12,13]){let s=0;for(let i=0;i<t;i++)s+=Number(d[i])*(((t-1-i)%8)+2);
+  const r=s%11;if((r<2?0:11-r)!==Number(d[t]))return{ok:false,error:'CNPJ não confere.'};}
+ return{ok:true,digits:d,display:d.slice(0,2)+'.'+d.slice(2,5)+'.'+d.slice(5,8)+'/'+d.slice(8,12)+'-'+d.slice(12)};}
+const formatDocument=v=>{const d=digitsOnly(v);
+ return d.length===11?validateCPF(d).display||d:d.length===14?validateCNPJ(d).display||d:d;};
+/* Máscara progressiva enquanto digita (CPF ou CEP). */
+function maskCPF(v){const d=digitsOnly(v).slice(0,11);
+ return d.replace(/(\d{3})(\d)/,'$1.$2').replace(/(\d{3})(\d)/,'$1.$2').replace(/(\d{3})(\d{1,2})$/,'$1-$2');}
+function maskCEP(v){const d=digitsOnly(v).slice(0,8);
+ return d.length>5?d.slice(0,5)+'-'+d.slice(5):d;}
+const fullNameOk=n=>String(n||'').trim().split(/\s+/).filter(x=>x.length>=2).length>=2;
+/* Valida dados de entrega do checkout. Retorna {ok,error,payload} com
+   payload pronto p/ create_order (só dígitos em CPF/CEP, UF maiúscula). */
+function validateDelivery(d){d=d||{};
+ const name=String(d.name||'').trim().replace(/\s+/g,' ');
+ if(!fullNameOk(name))return{ok:false,error:'Informe o nome completo de quem vai receber (nome e sobrenome).'};
+ const cpf=validateCPF(d.document);if(!cpf.ok)return{ok:false,error:cpf.error};
+ const cep=digitsOnly(d.cep);
+ if(cep.length!==8)return{ok:false,error:'Informe o CEP de entrega com 8 dígitos.'};
+ const street=String(d.street||'').trim(),number=String(d.number||'').trim(),
+  complement=String(d.complement||'').trim(),district=String(d.district||'').trim(),
+  city=String(d.city||'').trim(),state=String(d.state||'').trim().toUpperCase();
+ if(street.length<3)return{ok:false,error:'Informe a rua/avenida de entrega.'};
+ if(!number)return{ok:false,error:'Informe o número do endereço (se não tiver, escreva S/N).'};
+ if(district.length<2)return{ok:false,error:'Informe o bairro de entrega.'};
+ if(city.length<2)return{ok:false,error:'Informe a cidade de entrega.'};
+ if(!UFS.includes(state))return{ok:false,error:'Escolha o estado (UF) de entrega.'};
+ return{ok:true,payload:{name:name.slice(0,50),document:cpf.digits,cep,
+  street:street.slice(0,50),number:number.slice(0,10),
+  complement:complement.slice(0,20),district:district.slice(0,50),
+  city:city.slice(0,50),state}};}
+/* Serviço SuperFrete pelo nome cotado (reserva se o id não veio gravado). */
+function superfreteServiceId(service){const s=norm(service);
+ if(s.includes('sedex'))return 2;if(s.includes('mini'))return 17;
+ if(s.includes('jadlog'))return 3;if(s.includes('loggi'))return 31;
+ if(s.includes('j&t')||s.includes('jt'))return 33;if(s.includes('pac'))return 1;
+ return null;}
+const SF_STATUS={pending:'Etiqueta criada · aguardando pagamento na SuperFrete',
+ released:'Etiqueta paga · aguardando postagem',posted:'Postado',
+ delivered:'Entregue',cancelled:'Etiqueta cancelada'};
+const superfreteStatusLabel=s=>SF_STATUS[s]||(s?String(s):'');
+const api={UFS,digitsOnly,validateCPF,validateCNPJ,formatDocument,maskCPF,maskCEP,fullNameOk,validateDelivery,superfreteServiceId,superfreteStatusLabel,SIZES,normalizeStock,stockOf,RETAIL_SUGGESTION,norm,parsePrice,money,validatePhoneBR,validateProduct,priceCart,appliedLabel,shippingOf,totalLabel,discountOf,orderBase,orderTotal,effectiveDiscount,paymentLabel,pixPayload,validatePixPayload,crc16,idempotencyKey,dashboard,nextSku,labelCode,stockAdditions,CODE128_PATTERNS,code128Values,code128Modules,expandLabels,stockLabelGroups,labelsPerA4Sheet,labelTitleFontMm,normLabelCode,checkScan};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;g.AmoraCore=api;})(typeof window!=='undefined'?window:globalThis);
