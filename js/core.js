@@ -210,5 +210,29 @@ const SF_STATUS={pending:'Etiqueta criada · aguardando pagamento na SuperFrete'
  released:'Etiqueta paga · aguardando postagem',posted:'Postado',
  delivered:'Entregue',cancelled:'Etiqueta cancelada'};
 const superfreteStatusLabel=s=>SF_STATUS[s]||(s?String(s):'');
-const api={UFS,digitsOnly,validateCPF,validateCNPJ,formatDocument,maskCPF,maskCEP,fullNameOk,validateDelivery,superfreteServiceId,superfreteStatusLabel,SIZES,normalizeStock,stockOf,RETAIL_SUGGESTION,norm,parsePrice,money,validatePhoneBR,validateProduct,priceCart,appliedLabel,shippingOf,totalLabel,discountOf,orderBase,orderTotal,effectiveDiscount,paymentLabel,pixPayload,validatePixPayload,crc16,idempotencyKey,dashboard,nextSku,labelCode,stockAdditions,CODE128_PATTERNS,code128Values,code128Modules,expandLabels,stockLabelGroups,labelsPerA4Sheet,labelTitleFontMm,normLabelCode,checkScan};
+/* Hero da entrada (outdoor 1 grande + 2 pequenas): ids escolhidos no
+   painel mandam na posição (Hero 1/2/3); espaço vazio ou inválido
+   (rascunho, esgotada ou sem foto) completa com o automático de sempre:
+   destaques primeiro, depois o resto do catálogo. Sem ids salvos, o
+   comportamento é exatamente o automático. */
+const heroEligible=p=>!!p&&p.published!==false&&p.sold_out!==true&&!!p.image_url
+ &&SIZES.some(sz=>stockOf(p,sz)>0);
+function normalizeHeroIds(ids){const out=[null,null,null];
+ if(Array.isArray(ids))for(let i=0;i<3;i++){const v=ids[i];
+  out[i]=(v===null||v===undefined||v==='')?null:String(v);}
+ return out;}
+function heroSlots(products,ids){const list=Array.isArray(products)?products:[];
+ const chosen=normalizeHeroIds(ids),used=new Set(),slots=[null,null,null];
+ chosen.forEach((id,i)=>{if(!id||used.has(id))return;
+  const p=list.find(x=>String(x.id)===id);
+  if(heroEligible(p)){slots[i]={product:p,auto:false,chosenId:id};used.add(id);}});
+ const auto=list.filter(p=>heroEligible(p)&&!used.has(String(p.id)))
+  .sort((a,b)=>(b.featured?1:0)-(a.featured?1:0)
+   ||String(a.club||'').localeCompare(String(b.club||''),'pt-BR')
+   ||String(a.title||'').localeCompare(String(b.title||''),'pt-BR'));
+ for(let i=0;i<3;i++){if(slots[i])continue;const p=auto.shift();
+  slots[i]={product:p||null,auto:true,chosenId:chosen[i]};}
+ return slots;}
+const heroProducts=(products,ids)=>heroSlots(products,ids).map(s=>s.product).filter(Boolean);
+const api={heroEligible,normalizeHeroIds,heroSlots,heroProducts,UFS,digitsOnly,validateCPF,validateCNPJ,formatDocument,maskCPF,maskCEP,fullNameOk,validateDelivery,superfreteServiceId,superfreteStatusLabel,SIZES,normalizeStock,stockOf,RETAIL_SUGGESTION,norm,parsePrice,money,validatePhoneBR,validateProduct,priceCart,appliedLabel,shippingOf,totalLabel,discountOf,orderBase,orderTotal,effectiveDiscount,paymentLabel,pixPayload,validatePixPayload,crc16,idempotencyKey,dashboard,nextSku,labelCode,stockAdditions,CODE128_PATTERNS,code128Values,code128Modules,expandLabels,stockLabelGroups,labelsPerA4Sheet,labelTitleFontMm,normLabelCode,checkScan};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;g.AmoraCore=api;})(typeof window!=='undefined'?window:globalThis);

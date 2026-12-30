@@ -117,8 +117,9 @@ function shelf(title,list,action){list=[...list].sort((a,b)=>isOut(a)-isOut(b));
 function heroTile(p,big){return `<button class="herotile${big?' big':''}" data-open="${esc(p.id)}" aria-label="Abrir ${esc(p.title)}">
  ${img(p)}<span class="heroinfo"><strong>${esc(p.title)}</strong><em>${K.money(p.retail_price)} no varejo</em></span></button>`;}
 function renderHome(){const pub=products.filter(p=>p.published!==false&&!isOut(p));
- const hero=[...pub.filter(p=>p.featured&&p.image_url),...pub.filter(p=>p.image_url)]
-  .filter((p,i,a)=>a.findIndex(x=>x.id===p.id)===i).slice(0,3);
+ /* Hero escolhido no painel (Hero 1/2/3); espaço vazio/inválido ou
+    coluna ainda inexistente = automático (destaques primeiro). */
+ const hero=K.heroProducts(products,settings&&settings.hero_product_ids);
  const cats=[...new Set(pub.map(p=>p.category).filter(Boolean))];
  const blocks=cats.length?cats.map(c=>({label:c,count:pub.filter(p=>p.category===c).length,kind:'category',value:c}))
   :['Torcedor','Jogador','Retrô'].map(t=>({label:t,count:pub.filter(p=>p.type===t).length,kind:'type',value:t})).filter(b=>b.count);

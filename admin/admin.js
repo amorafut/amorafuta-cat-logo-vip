@@ -62,7 +62,7 @@ async function loadAll(){
    wholesale_price:r.wholesale_defined_price??null,
    image_url:r.image_url||firstImage(r.images),images:imageList(r)}));
   const s=await AmoraDB.adminList(token,'store_settings','&limit=1');settings=s[0]||{id:1};}
- $('#login').hidden=true;$('#panel').hidden=false;$('#tabs').hidden=false;$('#logout').hidden=false;$('#refreshBtn').hidden=false;$('#topbar').hidden=false;render();updateTopOffset();}
+ heroDraft=null;$('#login').hidden=true;$('#panel').hidden=false;$('#tabs').hidden=false;$('#logout').hidden=false;$('#refreshBtn').hidden=false;$('#topbar').hidden=false;render();updateTopOffset();}
 function saveDemo(){if(!C.demo)return;localStorage.setItem('af_demo_products',JSON.stringify(products));
  localStorage.setItem('af_demo_orders',JSON.stringify(orders));
  localStorage.setItem('af_demo_settings',JSON.stringify(settings));}
@@ -239,7 +239,7 @@ async function renderLabels(){$('#tabOut').innerHTML=`<h1 class="page">Etiquetas
    .filter(l=>l.qty>0));};}
 function render(){$('#tabs').querySelectorAll('[data-tab]').forEach(b=>
   b.classList.toggle('active',b.dataset.tab===tab));
- ({dash:renderDash,products:renderProducts,orders:renderOrders,labels:renderLabels,pix:renderPix,settings:renderSettings}[tab])();}
+ ({dash:renderDash,products:renderProducts,hero:renderHero,orders:renderOrders,labels:renderLabels,pix:renderPix,settings:renderSettings}[tab])();}
 const stockTotal=p=>K.SIZES.reduce((a,sz)=>a+K.stockOf(p,sz),0);
 const stockSummary=p=>K.SIZES.filter(sz=>K.stockOf(p,sz)>0)
  .map(sz=>sz+': '+K.stockOf(p,sz)).join(' · ')||'sem estoque';
@@ -779,6 +779,107 @@ function manageOrder(o,opts){dirty=false;
     finishOrderModal();await loadAll();window.scrollTo(0,orderScrollY);highlightSavedOrder(o.id);
     toast('Status salvo ✓');}
    catch(err){$('#oErr').textContent=err.message;}}};}
+/* ---- Hero da entrada: barra com a prévia fiel ao site (1 grande + 2
+   pequenas). Clicar num quadrado (Hero 1/2/3) abre a lista de camisas;
+   escolher atualiza a prévia na hora; Salvar grava os 3 ids em
+   store_settings.hero_product_ids (SQL 015). Espaço vazio = automático
+   (destaques primeiro), igual à loja. Sem a coluna, nada quebra: a
+   prévia mostra o automático e o salvar avisa que falta o SQL 015. */
+let heroDraft=null; /* [id|null, id|null, id|null] em edição nesta visita */
+const heroSavedIds=()=>K.normalizeHeroIds(settings&&settings.hero_product_ids);
+function heroTileHtml(slot,i){const p=slot.product;
+ const rotulo='Hero '+(i+1)+(i===0?' (grande)':' (pequena)');
+ if(!p)return `<button type="button" class="hero-tile${i===0?' big':''} empty" data-hero-slot="${i}"
+  aria-label="Escolher camisa do ${rotulo}"><span class="hero-badge">${rotulo}</span>
+  <span class="hero-empty">👕<br>Toque para escolher</span></button>`;
+ return `<button type="button" class="hero-tile${i===0?' big':''}" data-hero-slot="${i}"
+  aria-label="Trocar camisa do ${rotulo}: ${esc(p.title)}">
+  <img src="${esc(p.image_url)}" alt="">
+  <span class="hero-badge">${rotulo}${slot.auto?' · automático':''}</span>
+  <span class="hero-info"><strong>${esc(p.title)}</strong>
+  <em>${K.money(p.retail_price)} no varejo</em></span></button>`;}
+function renderHero(){
+ if(!heroDraft)heroDraft=heroSavedIds();
+ const slots=K.heroSlots(products,heroDraft);
+ const mudou=JSON.stringify(heroDraft)!==JSON.stringify(heroSavedIds());
+ const linhaSlot=(slot,i)=>{const p=slot.product;
+  const escolhido=heroDraft[i]?products.find(x=>String(x.id)===heroDraft[i]):null;
+  const aviso=escolhido&&slot.auto?' — a escolhida está indisponível (rascunho, esgotada ou sem foto), a loja completa no automático':'';
+  return `<li><strong>Hero ${i+1}${i===0?' (grande)':' (pequena)'}:</strong> ${
+   p?esc(p.title)+' ('+esc(p.sku||'')+')':'nenhuma camisa disponível'} ${
+   slot.auto?'<span class="badge">automático</span>':'<span class="badge feat">escolhida por você</span>'}${aviso}</li>`;};
+ $('#tabOut').innerHTML=`<h1 class="page">Hero da entrada</h1>
+ <p class="sub">O outdoor que o cliente vê ao abrir o site: 1 camisa grande e 2 pequenas.
+ Toque num quadrado para escolher a camisa dele. Espaço sem escolha fica no automático (destaques primeiro).</p>
+ <div class="hero-preview"><span class="hero-seal">AMORA FUT STREETWEAR</span>
+ <div class="hero-title">NÃO É SÓ CAMISA.<br><span>É O SEU MANTO.</span></div>
+ <div class="hero-grid">${slots.map(heroTileHtml).join('')}</div></div>
+ <div class="card"><h2>Como está agora</h2>
+ <ul class="hero-slots">${slots.map(linhaSlot).join('')}</ul>
+ <p class="err" id="heroErr"></p>
+ <div class="rowbtns"><button class="btn" id="heroSave" ${mudou?'':'disabled'}>Salvar e aplicar na loja</button>
+ <button class="btn ghost" id="heroAuto">Limpar e voltar ao automático</button></div>
+ <p class="mut">${mudou?'Há troca ainda não salva — a loja só muda depois de salvar.':'A prévia acima é o que está valendo na loja.'}</p></div>
+ <div id="heroPicker"></div>`;
+ $('#tabOut').querySelectorAll('[data-hero-slot]').forEach(b=>
+  b.onclick=()=>openHeroPicker(+b.dataset.heroSlot));
+ const gravar=async ids=>{const err=$('#heroErr');err.textContent='';
+  try{
+   if(C.demo){settings={...settings,hero_product_ids:ids};saveDemo();}
+   else await AmoraDB.adminUpsert(token,'store_settings',{id:1,hero_product_ids:ids});
+   settings={...settings,hero_product_ids:ids};heroDraft=[...ids];dirty=false;
+   toast(ids.some(Boolean)?'Hero salvo ✓ A entrada da loja já mostra essas camisas.':'Hero no automático ✓ A entrada volta aos destaques.');
+   renderHero();
+  }catch(ex){err.textContent=/hero_product_ids|column/i.test(ex.message)
+   ?'Falta rodar o SQL 015 no Supabase para guardar a escolha do Hero. Enquanto isso, a loja segue no automático.'
+   :'Não consegui salvar: '+ex.message;}};
+ $('#heroSave').onclick=()=>gravar([...heroDraft]);
+ $('#heroAuto').onclick=()=>{if(!heroDraft.some(Boolean)&&!heroSavedIds().some(Boolean)){
+   toast('Já está tudo no automático.');return;}
+  if(confirm('Limpar as escolhas e voltar ao automático (destaques primeiro)?'))
+   gravar([null,null,null]);};}
+function openHeroPicker(slot){
+ const motivo=p=>!p.published?'rascunho':!p.image_url?'sem foto'
+  :stockTotal(p)<=0?'sem estoque':'';
+ const itemHtml=p=>{const m=motivo(p),atual=heroDraft[slot]===String(p.id);
+  return `<button type="button" class="hero-pick" data-hero-pick="${esc(p.id)}" ${m?'disabled':''}>
+   ${p.image_url?`<img src="${esc(p.image_url)}" alt="">`:'<span class="hero-pick-ph">👕</span>'}
+   <span class="hero-pick-txt"><strong>${esc(p.title)}</strong>
+   <span class="mut">${esc(p.sku||'')} · ${esc(p.club||'')} · ${esc(p.type||'')}</span>
+   <span class="mut">Estoque: ${stockTotal(p)} peça(s)${p.featured?' · destaque':''}${m?' · '+m+' (não entra no Hero)':''}${atual?' · está neste espaço':''}</span></span></button>`;};
+ $('#heroPicker').innerHTML=`<div class="modal-backdrop" id="heroModal">
+ <div class="modal-box" role="dialog" aria-modal="true" aria-label="Escolher camisa do Hero ${slot+1}">
+ <div class="modal-head"><h2>Hero ${slot+1}${slot===0?' (grande)':' (pequena)'} — escolher camisa</h2>
+ <button class="modal-x" type="button" id="heroClose" aria-label="Fechar sem escolher">✕</button></div>
+ <div class="modal-body">
+ <div class="field full"><label>Buscar</label>
+ <input id="heroSearch" type="search" placeholder="SKU, clube, modelo…" aria-label="Buscar camisa para o Hero"></div>
+ <button type="button" class="hero-pick auto" data-hero-pick="">
+ <span class="hero-pick-ph">✨</span><span class="hero-pick-txt"><strong>Automático neste espaço</strong>
+ <span class="mut">A loja completa com os destaques, como hoje.</span></span></button>
+ <div id="heroList"></div></div></div></div>`;
+ document.body.classList.add('modal-lock');
+ const fechar=()=>{$('#heroPicker').innerHTML='';
+  document.body.classList.remove('modal-lock');closeProductModal=null;};
+ closeProductModal=fechar;
+ const lista=()=>{const q=K.norm($('#heroSearch').value);
+  const found=products.filter(p=>!q||K.norm([p.club,p.title,p.sku,p.type].join(' ')).includes(q))
+   .sort((a,b)=>(motivo(a)?1:0)-(motivo(b)?1:0)||(b.featured?1:0)-(a.featured?1:0)
+    ||String(a.title).localeCompare(String(b.title),'pt-BR'));
+  $('#heroList').innerHTML=found.map(itemHtml).join('')
+   ||'<div class="empty"><h3>Nenhuma camisa encontrada</h3><p class="mut">Tente outra busca.</p></div>';
+  $('#heroList').querySelectorAll('[data-hero-pick]').forEach(b=>b.onclick=()=>escolher(b.dataset.heroPick));};
+ const escolher=id=>{const novo=id||null;
+  /* mesma camisa em dois espaços: ela muda para este espaço */
+  heroDraft=heroDraft.map((v,i)=>i===slot?novo:(v&&v===novo?null:v));
+  dirty=JSON.stringify(heroDraft)!==JSON.stringify(heroSavedIds());
+  fechar();renderHero();
+  toast(novo?'Prévia atualizada — toque em “Salvar e aplicar na loja”.':'Espaço no automático — toque em “Salvar e aplicar na loja”.');};
+ $('#heroPicker').querySelector('[data-hero-pick=""]').onclick=()=>escolher('');
+ $('#heroSearch').oninput=lista;lista();
+ $('#heroClose').onclick=fechar;
+ $('#heroModal').onclick=e=>{if(e.target.id==='heroModal')fechar();};
+ $('#heroSearch').focus();}
 function renderPix(){const s=settings||{};
  $('#tabOut').innerHTML=`<h1 class="page">Pix da loja</h1>
  <p class="sub">A chave cadastrada aqui é a que aparece no checkout. Troque quando precisar; limpar desativa o Pix na tela. Teste sempre identificado como teste.</p>
