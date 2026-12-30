@@ -307,7 +307,7 @@ function renderProducts(){const cats=[...new Set(products.map(p=>p.category).fil
    <h3>${esc(p.title)}</h3>
    <div class="mut">${esc(p.club)} · ${esc(p.type)} · ${esc(p.category||'')}${p.season?' · '+esc(p.season):''}</div>
    <div><span class="price">${K.money(p.retail_price)}</span> <span class="mut">varejo ·
-   atacado ${p.wholesale_price!=null?K.money(p.wholesale_price)+' por peça':'a definir — loja mostra “consulte no WhatsApp”'}${K.hasPlusExtra(p)?' · 3XL/4XL: +'+K.money(K.plusExtraOf(p,'varejo'))+' varejo'+(K.plusExtraOf(p,'atacado')?' / +'+K.money(K.plusExtraOf(p,'atacado'))+' atacado':''):''}</span></div>
+   atacado ${p.wholesale_price!=null?K.money(p.wholesale_price)+' por peça':'a definir — loja mostra “consulte no WhatsApp”'}${K.hasPlusExtra(p)?' · 3XL/4XL:'+(K.plusExtraOf(p,'varejo')?' +'+K.money(K.plusExtraOf(p,'varejo'))+' varejo':'')+(K.plusExtraOf(p,'atacado')?' / +'+K.money(K.plusExtraOf(p,'atacado'))+' atacado':''):''}</span></div>
    <div class="mut">Estoque: ${stockTotal(p)} (${stockSummary(p)})</div>
    <div class="pactions"><button class="btn navy small" data-edit="${esc(p.id)}">Editar</button>
    <button class="btn ghost small" data-dup="${esc(p.id)}">Duplicar</button>
@@ -363,10 +363,10 @@ function editProduct(p){dirty=false;listScrollY=window.scrollY;
  <div class="field"><label>Varejo (R$)</label><input name="retail_price" inputmode="decimal" value="${p.retail_price??''}">
  <span class="mut">Sugestão: Torcedor 95 · Jogador 115 · Retrô 140. Aceita vírgula (ex.: 95,00).</span></div>
  <div class="field"><label>Atacado por peça (R$, vazio = consulte no WhatsApp)</label><input name="wholesale_price" inputmode="decimal" value="${p.wholesale_price??''}"></div>
- <div class="field"><label>Acréscimo 3XL/4XL no varejo (R$, opcional)</label><input name="plus_retail_extra" inputmode="decimal" value="${p.plus_retail_extra??''}" placeholder="Ex.: 20">
- <span class="mut">Plus Size: quanto a mais custa o 3XL/4XL no varejo, na mesma camisa. Vazio ou 0 = mesmo preço dos outros tamanhos. Na loja o preço sobe ao escolher 3XL/4XL.</span></div>
- <div class="field"><label>Acréscimo 3XL/4XL no atacado (R$, opcional)</label><input name="plus_wholesale_extra" inputmode="decimal" value="${p.plus_wholesale_extra??''}" placeholder="Ex.: 15">
- <span class="mut">Quanto a mais custa o 3XL/4XL por peça no atacado. Sem valor de atacado definido, a loja continua mostrando “consulte no WhatsApp”.</span></div>
+ <div class="field"><label>Acréscimo 3XL/4XL no varejo (R$, opcional)</label><input name="plus_retail_extra" inputmode="decimal" value="${p.plus_retail_extra??''}" placeholder="Padrão: 15">
+ <span class="mut">Plus Size: vazio = padrão +R$ 15 no varejo; 0 = sem acréscimo. Preencha outro valor só se esta camisa for diferente. Na loja o preço sobe ao escolher 3XL/4XL.</span></div>
+ <div class="field"><label>Acréscimo 3XL/4XL no atacado (R$, opcional)</label><input name="plus_wholesale_extra" inputmode="decimal" value="${p.plus_wholesale_extra??''}" placeholder="Padrão: 10">
+ <span class="mut">Vazio = padrão +R$ 10 no atacado; 0 = sem acréscimo. Sem valor de atacado definido, a loja continua mostrando “consulte no WhatsApp”.</span></div>
  <fieldset><legend>Estoque por tamanho</legend><div class="stockgrid">${K.SIZES.map(s=>
   `<label>${s} <input name="stock_${s}" type="number" min="0" step="1" value="${st[s]||0}"></label>`).join('')}</div></fieldset>
  <div class="field"><label>Descrição</label><textarea name="description" rows="3">${esc(p.description||'')}</textarea></div>
@@ -500,7 +500,7 @@ function renderOrders(){$('#tabOut').innerHTML=`<h1 class="page">Pedidos e venda
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv'}));
   a.download='amora-fut-pedidos.csv';a.click();};
  $('#manual').onclick=()=>{dirty=false;orderScrollY=window.scrollY;const sorted=[...products].sort((a,b)=>String(a.title||a.club).localeCompare(String(b.title||b.club),'pt-BR'));
-  const prodLabel=p=>`${p.sku?p.sku+' · ':''}${p.title||p.club||'Sem nome'}${p.season?' '+p.season:''} · ${p.type||''} · ${K.money(p.retail_price)}${K.hasPlusExtra(p)?' · 3XL/4XL +'+K.money(K.plusExtraOf(p,'varejo')):''}`;
+  const prodLabel=p=>`${p.sku?p.sku+' · ':''}${p.title||p.club||'Sem nome'}${p.season?' '+p.season:''} · ${p.type||''} · ${K.money(p.retail_price)}${K.plusExtraOf(p,'varejo')?' · 3XL/4XL +'+K.money(K.plusExtraOf(p,'varejo')):''}`;
   const added=[]; // itens já adicionados (lista compacta abaixo da caixa)
   $('#oForm').innerHTML=`<div class="modal-backdrop" id="oModal"><div class="modal-box" role="dialog" aria-modal="true" aria-label="Venda manual">
   <div class="modal-head"><h2>Venda manual</h2>

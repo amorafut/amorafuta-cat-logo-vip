@@ -18,8 +18,9 @@ const img=(p,cls)=>p.image_url?`<img class="${cls||''}" src="${esc(p.image_url)}
  :`<div class="ph ${cls||''}" aria-hidden="true">👕</div>`;
 /* Plus Size (3XL/4XL com acréscimo): preço exibido acompanha o tamanho
    escolhido; sem tamanho escolhido, só mostra o acréscimo se não houver
-   tamanho normal em estoque (aí o preço real é o Plus). Sem acréscimo
-   configurado, nada muda visualmente. */
+   tamanho normal em estoque (aí o preço real é o Plus). Padrão automático
+   +15 varejo/+10 atacado quando o campo do produto está vazio; 0 no
+   painel desliga o acréscimo daquela camisa. */
 const onlyPlusInStock=p=>K.SIZES.some(sz=>K.isPlusSize(sz)&&K.stockOf(p,sz)>0)
  &&!K.SIZES.some(sz=>!K.isPlusSize(sz)&&K.stockOf(p,sz)>0);
 const displaySize=(p,sel)=>sel||(onlyPlusInStock(p)?'3XL':null);
@@ -34,8 +35,8 @@ function wLine(p,size){const w=K.unitPrice(p,size,'atacado');
  :`<div class="wprice">Atacado a partir de 6 peças — consulte no WhatsApp</div>`;}
 const cartItem=(p,size)=>({product_id:p.id,sku:p.sku,title:p.title,club:p.club,type:p.type,size,qty:1,
  retail_price:Number(p.retail_price),wholesale_price:p.wholesale_price,
- plus_retail_extra:K.plusExtraOf(p,'varejo')||null,
- plus_wholesale_extra:K.plusExtraOf(p,'atacado')||null,image_url:p.image_url||''});
+ plus_retail_extra:p.plus_retail_extra??null,
+ plus_wholesale_extra:p.plus_wholesale_extra??null,image_url:p.image_url||''});
 const isOut=p=>p.sold_out===true||K.SIZES.every(sz=>K.stockOf(p,sz)<=0);
 function card(p){const selSize=cardSize[p.id]||null,showSize=displaySize(p,selSize);
  const sizes=K.SIZES.map(sz=>{const st=K.stockOf(p,sz);
@@ -602,7 +603,7 @@ function renderTrack(){$('#app').innerHTML=`<h1>Acompanhar pedido</h1>
   }catch(err){$('#trErr').textContent=err.message;}};}
 function renderHelp(){$('#app').innerHTML=`<h1>Ajuda</h1>
  <h2>Atacado</h2><p>A partir de 6 peças, misturando modelos, times, tamanhos e versões. O valor varia por modelo: definido, aparece na camisa; sem valor, consulte no WhatsApp e o Pix só libera após a confirmação do total. Com 15+ peças o preço melhora — e com 30+ melhora ainda mais.</p>
- <h2>Tamanhos</h2><p>P, M, G, GG, 2XL, 3XL e 4XL conforme estoque de cada modelo. Em alguns modelos os tamanhos 3XL/4XL (Plus Size) têm acréscimo no preço — o valor aparece na camisa ao escolher o tamanho, antes de fechar. Sem medidas conferidas publicadas — tire a dúvida no WhatsApp antes de fechar.</p>
+ <h2>Tamanhos</h2><p>P, M, G, GG, 2XL, 3XL e 4XL conforme estoque de cada modelo. Os tamanhos 3XL/4XL (Plus Size) têm acréscimo no preço — o valor aparece na camisa ao escolher o tamanho, antes de fechar. Sem medidas conferidas publicadas — tire a dúvida no WhatsApp antes de fechar.</p>
  <h2>Entrega e frete</h2><p>No fechamento você pode digitar seu CEP e ver as opções de envio com preço e prazo estimado, somando o frete no total. Escolhendo uma opção de frete, você preenche nome completo, CPF e endereço de entrega no fechamento e a loja gera a etiqueta de envio pelo site; o código de rastreio aparece em “Acompanhar pedido”. Se preferir, finalize sem calcular e combine entrega/retirada no WhatsApp, sem preencher endereço.</p>
  <h2>Pagamento</h2><p>Pix na tela do pedido ou cartão de crédito parcelado pelo Mercado Pago, quando a loja tiver ativado. No Pix, confira favorecido e valor no app do banco. Os dados do cartão vão direto para o Mercado Pago, sem passar pela loja.</p>
  <h2>Trocas</h2><p>Fale no WhatsApp da loja para combinar; não há regra automática publicada aqui.</p>
@@ -625,8 +626,8 @@ async function load(){
     (o servidor recalcula igual), sem mudar itens/tamanhos/quantidades. */
  cart.forEach(i=>{const p=products.find(x=>x.id===i.product_id);if(!p)return;
   i.retail_price=Number(p.retail_price);i.wholesale_price=p.wholesale_price;
-  i.plus_retail_extra=K.plusExtraOf(p,'varejo')||null;
-  i.plus_wholesale_extra=K.plusExtraOf(p,'atacado')||null;});
+  i.plus_retail_extra=p.plus_retail_extra??null;
+  i.plus_wholesale_extra=p.plus_wholesale_extra??null;});
  const avail=products.filter(p=>p.published!==false&&!isOut(p));
  const navCats=[...new Set(avail.map(p=>p.category).filter(Boolean))];
  const cats=[['Início','home'],['Destaques','destaques'],

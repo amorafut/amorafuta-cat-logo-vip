@@ -17,15 +17,19 @@ const money=v=>'R$ '+Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:
 function validatePhoneBR(v){const d=String(v||'').replace(/\D/g,'').replace(/^55(?=\d{10,11}$)/,'');
  if(!/^[1-9][0-9]9\d{8}$/.test(d))return{ok:false,error:'Informe um celular brasileiro válido com DDD (ex.: 85 99999-9999).'};
  return{ok:true,digits:'55'+d,display:'('+d.slice(0,2)+') '+d.slice(2,7)+'-'+d.slice(7)};}
-/* Plus Size: 3XL/4XL podem custar mais no MESMO produto (acréscimo em R$
-   por camisa, varejo e atacado separados). Vazio/0 = sem acréscimo.
+/* Plus Size: 3XL/4XL custam mais no MESMO produto (acréscimo em R$ por
+   camisa, varejo e atacado separados). Padrão automático definido pelo
+   Markim: vazio/NULL = +R$ 15 no varejo e +R$ 10 no atacado. Valor
+   preenchido no painel manda; 0 = sem acréscimo (opt-out).
    Atacado sem valor definido continua "consulte no WhatsApp": acréscimo
    sozinho nunca inventa preço de atacado. */
 const PLUS_SIZES=['3XL','4XL'];
+const PLUS_DEFAULT_RETAIL_EXTRA=15,PLUS_DEFAULT_WHOLESALE_EXTRA=10;
 const isPlusSize=size=>PLUS_SIZES.includes(size==='3G'?'3XL':size);
 function plusExtraOf(p,kind){const v=parsePrice(p&&(kind==='atacado'
  ?p.plus_wholesale_extra:p.plus_retail_extra));
- return v!==null&&v>0?Math.round(v*100)/100:0;}
+ if(v===null)return kind==='atacado'?PLUS_DEFAULT_WHOLESALE_EXTRA:PLUS_DEFAULT_RETAIL_EXTRA;
+ return v>0?Math.round(v*100)/100:0;}
 const hasPlusExtra=p=>plusExtraOf(p,'varejo')>0||plusExtraOf(p,'atacado')>0;
 /* Preço final por tamanho. kind: 'varejo'|'atacado'. Atacado sem valor
    definido devolve null (consulte no WhatsApp), mesmo com acréscimo. */
@@ -40,7 +44,7 @@ function validateProduct(p){const e=[];const r=parsePrice(p.retail_price),w=pars
  if(w!==null&&r!==null&&w>r)e.push('Atacado maior que o varejo: confira, parece erro.');
  if(pr!==null&&pr<0)e.push('Acréscimo 3XL/4XL do varejo não pode ser negativo.');
  if(pw!==null&&pw<0)e.push('Acréscimo 3XL/4XL do atacado não pode ser negativo.');
- if(w!==null&&r!==null&&w+Math.max(0,pw||0)>r+Math.max(0,pr||0))
+ if(w!==null&&r!==null&&w+plusExtraOf(p,'atacado')>r+plusExtraOf(p,'varejo'))
   e.push('No 3XL/4XL o atacado ficaria maior que o varejo: confira os acréscimos.');
  return e;}
 /* items: {product_id,sku,title,club,type,size,qty,retail_price,wholesale_price,
@@ -259,5 +263,5 @@ function heroSlots(products,ids){const list=Array.isArray(products)?products:[];
   slots[i]={product:p||null,auto:true,chosenId:chosen[i]};}
  return slots;}
 const heroProducts=(products,ids)=>heroSlots(products,ids).map(s=>s.product).filter(Boolean);
-const api={PLUS_SIZES,isPlusSize,plusExtraOf,hasPlusExtra,unitPrice,heroEligible,normalizeHeroIds,heroSlots,heroProducts,UFS,digitsOnly,validateCPF,validateCNPJ,formatDocument,maskCPF,maskCEP,fullNameOk,validateDelivery,superfreteServiceId,superfreteStatusLabel,SIZES,normalizeStock,stockOf,RETAIL_SUGGESTION,norm,parsePrice,money,validatePhoneBR,validateProduct,priceCart,appliedLabel,shippingOf,totalLabel,discountOf,orderBase,orderTotal,effectiveDiscount,paymentLabel,pixPayload,validatePixPayload,crc16,idempotencyKey,dashboard,nextSku,labelCode,stockAdditions,CODE128_PATTERNS,code128Values,code128Modules,expandLabels,stockLabelGroups,labelsPerA4Sheet,labelTitleFontMm,normLabelCode,checkScan};
+const api={PLUS_SIZES,PLUS_DEFAULT_RETAIL_EXTRA,PLUS_DEFAULT_WHOLESALE_EXTRA,isPlusSize,plusExtraOf,hasPlusExtra,unitPrice,heroEligible,normalizeHeroIds,heroSlots,heroProducts,UFS,digitsOnly,validateCPF,validateCNPJ,formatDocument,maskCPF,maskCEP,fullNameOk,validateDelivery,superfreteServiceId,superfreteStatusLabel,SIZES,normalizeStock,stockOf,RETAIL_SUGGESTION,norm,parsePrice,money,validatePhoneBR,validateProduct,priceCart,appliedLabel,shippingOf,totalLabel,discountOf,orderBase,orderTotal,effectiveDiscount,paymentLabel,pixPayload,validatePixPayload,crc16,idempotencyKey,dashboard,nextSku,labelCode,stockAdditions,CODE128_PATTERNS,code128Values,code128Modules,expandLabels,stockLabelGroups,labelsPerA4Sheet,labelTitleFontMm,normLabelCode,checkScan};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;g.AmoraCore=api;})(typeof window!=='undefined'?window:globalThis);
