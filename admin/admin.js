@@ -8,6 +8,7 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 let refreshToken=sessionStorage.getItem('af_admin_refresh')||null;
 let token=sessionStorage.getItem('af_admin_token')||null,products=[],orders=[],settings=null,tab='dash',dirty=false;
 let pFilters={q:'',st:'',ty:'',ct:''},listScrollY=0,closeProductModal=null; /* busca/filtros e posição da lista sobrevivem ao salvar */
+let oFilters={q:'',st:'',ty:''},orderScrollY=0; /* idem na lista de pedidos (modal de gerenciar/venda manual) */
 function toast(m){const t=$('#toast');t.textContent=m;t.style.display='block';setTimeout(()=>t.style.display='none',2600);}
 /* Altura do topo fixo, para a barra "Novo produto" grudar logo abaixo dele. */
 function updateTopOffset(){const h=$('#topbar');
@@ -20,6 +21,15 @@ function highlightSavedProduct(ref){if(!ref)return;
  if(!card){toast('Produto salvo ✓ Ele não aparece agora por causa da busca/filtro — limpe o filtro para ver.');return;}
  card.classList.add('just-saved');const r=card.getBoundingClientRect();
  if(r.bottom<0||r.top>window.innerHeight)card.scrollIntoView({behavior:'smooth',block:'center'});
+ setTimeout(()=>card.classList.remove('just-saved'),2800);}
+/* Fecha a janela de pedido/venda manual sem confirmar (após salvar) e
+   devolve a lista na mesma posição; busca/filtros vivem em oFilters. */
+function finishOrderModal(){dirty=false;closeProductModal=null;
+ document.body.classList.remove('modal-lock');const f=$('#oForm');if(f)f.innerHTML='';}
+function highlightSavedOrder(id){if(id==null)return;
+ const card=[...document.querySelectorAll('[data-ocard]')]
+  .find(c=>c.dataset.ocard===String(id));
+ if(!card)return;card.classList.add('just-saved');
  setTimeout(()=>card.classList.remove('just-saved'),2800);}
 const firstImage=imgs=>{const x=Array.isArray(imgs)?imgs[0]:null;
  return typeof x==='string'?x:(x&&(x.url||x.src||x.image_url||x.href)||'');};
@@ -440,21 +450,22 @@ function renderOrders(){$('#tabOut').innerHTML=`<h1 class="page">Pedidos e venda
  <button class="btn" id="manual">+ Registrar venda</button></div>
  <div class="card"><div class="filters">
  <div class="field full"><label>Buscar</label>
- <input id="oSearch" type="search" placeholder="Código, cliente, telefone…" aria-label="Buscar pedido"></div>
+ <input id="oSearch" type="search" placeholder="Código, cliente, telefone…" aria-label="Buscar pedido" value="${esc(oFilters.q)}"></div>
  <div class="field"><label>Status</label><select id="oStatusF"><option value="">Todos</option>
  ${['pedido_recebido','aguardando_pagamento','aguardando_confirmacao_valor','pagamento_confirmado','em_preparacao','enviado','entregue','cancelado']
-  .map(x=>`<option value="${x}">${statusLabel(x)}</option>`).join('')}</select></div>
+  .map(x=>`<option value="${x}" ${oFilters.st===x?'selected':''}>${statusLabel(x)}</option>`).join('')}</select></div>
  <div class="field"><label>Tipo</label><select id="oTypeF"><option value="">Todos</option>
- ${[...new Set(orders.map(o=>o.type).filter(Boolean))].map(t=>`<option>${esc(t)}</option>`).join('')}</select></div>
+ ${[...new Set(orders.map(o=>o.type).filter(Boolean))].map(t=>`<option ${oFilters.ty===t?'selected':''}>${esc(t)}</option>`).join('')}</select></div>
  </div><p class="mut" id="oSummary"></p></div>
  <div id="oList"></div><div id="oForm"></div>`;
- const list=()=>{const q=K.norm($('#oSearch').value),st=$('#oStatusF').value,ty=$('#oTypeF').value;
+ const list=()=>{oFilters={q:$('#oSearch').value,st:$('#oStatusF').value,ty:$('#oTypeF').value};
+  const q=K.norm(oFilters.q),st=oFilters.st,ty=oFilters.ty;
   const found=orders.filter(o=>(!q||K.norm([o.code,o.customer_name,o.phone].join(' ')).includes(q))
    &&(!st||o.status===st)&&(!ty||o.type===ty));
   const conf=found.filter(o=>CONFIRMED_STATUSES.includes(o.status))
    .reduce((a,o)=>a+(K.orderTotal(o)??0),0);
   $('#oSummary').textContent=found.length+' registros · '+K.money(conf)+' confirmados';
-  $('#oList').innerHTML=found.map(o=>`<div class="ocard"><h3>${esc(o.code)}</h3>
+  $('#oList').innerHTML=found.map(o=>`<div class="ocard" data-ocard="${esc(o.id)}"><h3>${esc(o.code)}</h3>
   <div class="mut">${esc(o.customer_name||'')} · ${esc(o.type)} · ${esc(statusLabel(o.status))} · ${new Date(o.created_at).toLocaleString('pt-BR')}</div>
   ${K.shippingOf(o)?`<div class="mut">Frete: ${esc(o.shipping_service)}${o.shipping_cep?' · CEP '+esc(o.shipping_cep):''} · ${K.money(o.shipping_price)}</div>`:''}
   ${K.paymentLabel(o)?`<div class="mut">Pagamento: ${esc(K.paymentLabel(o))}</div>`:''}
@@ -474,10 +485,13 @@ function renderOrders(){$('#tabOut').innerHTML=`<h1 class="page">Pedidos e venda
   const csv=rows.map(r=>r.map(c=>'"'+String(c).replace(/"/g,'""').replace(/^([=+\-@])/,"'$1")+'"').join(';')).join('\n');
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv'}));
   a.download='amora-fut-pedidos.csv';a.click();};
- $('#manual').onclick=()=>{const sorted=[...products].sort((a,b)=>String(a.title||a.club).localeCompare(String(b.title||b.club),'pt-BR'));
+ $('#manual').onclick=()=>{dirty=false;orderScrollY=window.scrollY;const sorted=[...products].sort((a,b)=>String(a.title||a.club).localeCompare(String(b.title||b.club),'pt-BR'));
   const prodLabel=p=>`${p.sku?p.sku+' · ':''}${p.title||p.club||'Sem nome'}${p.season?' '+p.season:''} · ${p.type||''} · ${K.money(p.retail_price)}`;
   const added=[]; // itens já adicionados (lista compacta abaixo da caixa)
-  $('#oForm').innerHTML=`<div class="card"><h2>Venda manual</h2><form id="mf">
+  $('#oForm').innerHTML=`<div class="modal-backdrop" id="oModal"><div class="modal-box" role="dialog" aria-modal="true" aria-label="Venda manual">
+  <div class="modal-head"><h2>Venda manual</h2>
+  <button class="modal-x" type="button" id="closeM" aria-label="Fechar sem registrar">✕</button></div>
+  <form id="mf"><div class="modal-body">
   <div class="field"><label>Cliente</label><input name="name" required></div>
   <div class="field"><label>Telefone</label><input name="phone" inputmode="tel"></div>
   <h3>Adicionar peça</h3>
@@ -498,7 +512,18 @@ function renderOrders(){$('#tabOut').innerHTML=`<h1 class="page">Pedidos e venda
   <p><strong id="mfFinal"></strong></p>
   <div class="field"><label>Data</label><input name="date" type="date" max="${new Date().toISOString().slice(0,10)}" required></div>
   <p class="mut">Ao registrar, o estoque dos itens escolhidos baixa uma vez só.</p>
-  <p class="err" id="mfErr"></p><button class="btn">Registrar venda manual (pagamento confirmado)</button></form></div>`;
+  </div><div class="modal-foot"><p class="err" id="mfErr"></p>
+  <div class="modal-actions"><button class="btn" type="submit" id="mfSave">Registrar venda manual (pagamento confirmado)</button>
+  <button class="btn ghost" type="button" id="cancelM">Cancelar</button></div></div></form></div></div>`;
+  document.body.classList.add('modal-lock');
+  const manualHasData=()=>added.length>0||[...$('#mf').querySelectorAll('input,select')].some(el=>{
+   if(['mfSearch','mfQty'].includes(el.id))return false;
+   return el.value&&String(el.value).trim()!=='';});
+  const closeManual=()=>{if(manualHasData()&&!confirm('Há dados da venda não registrados. Fechar sem registrar?'))return;
+   finishOrderModal();window.scrollTo(0,orderScrollY);};
+  closeProductModal=closeManual;
+  $('#closeM').onclick=closeManual;$('#cancelM').onclick=closeManual;
+  $('#oModal').onclick=e=>{if(e.target.id==='oModal')closeManual();};
   const sel=$('#mfProd'),sizeSel=$('#mfSize'),unit=$('#mfUnit');
   const sizeOptions=p=>K.SIZES.map(z=>{const st=K.stockOf(p,z);
    return `<option value="${z}" ${st<=0?'disabled':''}>${z} — estoque ${st}</option>`;}).join('');
@@ -511,7 +536,7 @@ function renderOrders(){$('#tabOut').innerHTML=`<h1 class="page">Pedidos e venda
      <button type="button" class="btn ghost small mf-del" data-ix="${ix}" aria-label="Remover ${esc(i.title)}">✕</button></div>`).join('')
    :'<p class="mut">Nenhuma peça adicionada ainda.</p>';
    $('#mfItems').querySelectorAll('.mf-del').forEach(b=>b.onclick=()=>{
-    added.splice(Number(b.dataset.ix),1);renderAdded();refreshTotals();});};
+    added.splice(Number(b.dataset.ix),1);dirty=added.length>0;renderAdded();refreshTotals();});};
   const refreshTotals=()=>{const total=itemsTotal(),f=$('#mf');
    const d=Math.min(total,Math.max(0,K.parsePrice(f.discount.value)||0));
    const fr=Math.max(0,K.parsePrice(f.freight.value)||0);
@@ -535,9 +560,10 @@ function renderOrders(){$('#tabOut').innerHTML=`<h1 class="page">Pedidos e venda
    err('');added.push({product_id:p.id,sku:p.sku||null,title:p.title||p.club||'',
     type:p.type||'',size,qty,unit_price:u,
     line_total:Math.round(qty*u*100)/100,image_url:p.image_url||null});
-   $('#mfQty').value='1';renderAdded();refreshTotals();};
-  renderAdded();$('#mf').oninput=refreshTotals;
+   $('#mfQty').value='1';dirty=true;renderAdded();refreshTotals();};
+  renderAdded();$('#mf').oninput=e=>{if(e.target.id!=='mfSearch')dirty=true;refreshTotals();};
   $('#mf').onsubmit=async e=>{e.preventDefault();const f=new FormData(e.target);
+   const saveBtn=$('#mfSave');
    if(!added.length)return $('#mfErr').textContent='Adicione ao menos um item.';
    const items=added.map(i=>({...i}));
    const total=itemsTotal();
@@ -551,13 +577,21 @@ function renderOrders(){$('#tabOut').innerHTML=`<h1 class="page">Pedidos e venda
     created_at:new Date(f.get('date')+'T12:00:00').toISOString(),items};
    if(C.demo){items.forEach(i=>{const p=products.find(x=>String(x.id)===String(i.product_id));
      if(p){p.stock=K.normalizeStock(p.stock);p.stock[i.size]=Math.max(0,p.stock[i.size]-i.qty);}});
-    orders.unshift({id:'demo-'+Date.now(),stock_deducted:true,...row});saveDemo();render();}
-   else{try{const res=await AmoraDB.rpc(token,'create_manual_sale',{payload:row});await loadAll();
+    const demoId='demo-'+Date.now();
+    orders.unshift({id:demoId,stock_deducted:true,...row});saveDemo();
+    finishOrderModal();render();window.scrollTo(0,orderScrollY);highlightSavedOrder(demoId);
+    toast('Venda manual registrada ✓');}
+   else{saveBtn.disabled=true;saveBtn.textContent='Registrando…';
+    try{const res=await AmoraDB.rpc(token,'create_manual_sale',{payload:row});
      const avisos=[];
      if(res&&res.stock_deducted===false)avisos.push('o estoque NÃO baixou: falta rodar o SQL 012 no Supabase');
      if(freight>0&&!(res&&Number(res.shipping_price)>0))avisos.push('o frete NÃO gravou: falta rodar o SQL 014 no Supabase');
-     if(avisos.length)toast('Venda registrada, mas '+avisos.join(' e ')+'.');}
-    catch(err){$('#mfErr').textContent=err.message;}}}};}
+     finishOrderModal();await loadAll();window.scrollTo(0,orderScrollY);
+     if(res&&res.id)highlightSavedOrder(res.id);
+     toast(avisos.length?'Venda registrada, mas '+avisos.join(' e ')+'.':'Venda manual registrada ✓');}
+    catch(err){saveBtn.disabled=false;
+     saveBtn.textContent='Registrar venda manual (pagamento confirmado)';
+     $('#mfErr').textContent=err.message;}}}};}
 async function printOrder(o){let items=o.items||o.lines||[];
  if(!items.length&&!C.demo&&token){try{items=await AmoraDB.adminList(token,'order_items','&order_id=eq.'+o.id);o.items=items;}catch(e){}}
  const total=K.orderTotal(o);
@@ -612,12 +646,14 @@ function labelSectionHtml(o){
  return `<div class="notice" id="sfBox"><h3>Etiqueta de envio (SuperFrete)</h3>
  ${endereco}${corpo}<p class="err" id="sfErr"></p><p class="mut" id="sfMsg"></p></div>`;}
 async function shippingLabelAction(o,action,btn){
+ if(dirty&&!confirm('Há alterações não salvas neste pedido. Continuar com a etiqueta descarta o que foi digitado. Continuar?'))return;
  const err=$('#sfErr'),msg=$('#sfMsg');if(err)err.textContent='';
  if(btn){btn.disabled=true;btn.dataset.txt=btn.textContent;
   btn.textContent=action==='gerar'?'Gerando etiqueta…':'Consultando…';}
  try{
   if(C.demo){o.superfrete_order_id='demo-etiqueta';o.superfrete_status='released';
-   o.tracking_code='DEMO123456789BR';o.label_url='';saveDemo();render();
+   o.tracking_code='DEMO123456789BR';o.label_url='';saveDemo();finishOrderModal();render();
+   manageOrder(o,{keepScroll:true});
    toast('Etiqueta de demonstração gerada (nada real).');return;}
   const r=await AmoraDB.shippingLabel(token,o.id,action);
   o.superfrete_order_id=r.superfrete_order_id||o.superfrete_order_id;
@@ -626,10 +662,28 @@ async function shippingLabelAction(o,action,btn){
   o.label_url=r.label_url||o.label_url;
   toast(action==='gerar'?'Etiqueta gerada ✓':'Etiqueta atualizada ✓');
   if(action==='imprimir'&&o.label_url)window.open(o.label_url,'_blank');
-  await loadAll();
+  const oid=o.id;finishOrderModal();await loadAll();
+  const atualizado=orders.find(x=>String(x.id)===String(oid));
+  if(atualizado)manageOrder(atualizado,{keepScroll:true});
  }catch(e){if(err)err.textContent=e.message;
   if(btn){btn.disabled=false;btn.textContent=btn.dataset.txt||'Tentar de novo';}}}
-function manageOrder(o){$('#oForm').innerHTML=`<div class="card"><h2>${esc(o.code)} — ${esc(statusLabel(o.status))}</h2>
+function manageOrder(o,opts){dirty=false;
+ if(!opts||!opts.keepScroll)orderScrollY=window.scrollY;
+ const itensResumo=o.items||o.lines||[];
+ $('#oForm').innerHTML=`<div class="modal-backdrop" id="oModal"><div class="modal-box" role="dialog" aria-modal="true" aria-label="Gerenciar pedido ${esc(o.code)}">
+ <div class="modal-head"><h2>${esc(o.code)} — ${esc(statusLabel(o.status))}</h2>
+ <button class="modal-x" type="button" id="closeO" aria-label="Fechar sem salvar">✕</button></div>
+ <div class="modal-body">
+ <div class="order-summary">
+ <p><strong>${esc(o.customer_name||'Cliente')}</strong>${o.phone?' · '+esc(o.phone):''}${o.email?'<br><span class="mut">'+esc(o.email)+'</span>':''}<br>
+ <span class="mut">${esc(o.type||'')} · ${new Date(o.created_at).toLocaleString('pt-BR')}</span></p>
+ ${itensResumo.map(l=>`<div class="oitem">${l.image_url?`<img src="${esc(l.image_url)}" alt="">`:'<span class="oitem-ph">👕</span>'}
+ <span><strong>${esc(l.title||'')}</strong> · ${esc(l.type||'')} · tam. ${esc(l.size||'')}<br>
+ <span class="mut">${l.qty||1} × ${K.money(l.unit_price)} (${esc(K.appliedLabel(o,l))}) = ${K.money(l.line_total??(l.qty||1)*(l.unit_price||0))}</span></span></div>`).join('')}
+ ${K.shippingOf(o)?`<p class="mut">Frete: ${esc(o.shipping_service)}${o.shipping_cep?' · CEP '+esc(o.shipping_cep):''} · ${K.money(o.shipping_price)}</p>`:''}
+ ${K.paymentLabel(o)?`<p class="mut">Pagamento: ${esc(K.paymentLabel(o))}</p>`:''}
+ <p>${K.totalLabel(o)}: <strong>${K.orderTotal(o)!=null?K.money(K.orderTotal(o)):'a confirmar (ref. varejo '+K.money(o.reference_total||0)+')'}</strong></p>
+ </div>
  ${o.status==='aguardando_confirmacao_valor'?`<form id="mt"><div class="notice warn">
  Atacado sem valor definido: salve o <strong>valor combinado no WhatsApp${K.shippingOf(o)?' (já incluindo o frete de '+K.money(o.shipping_price)+')':' (sem frete)'}</strong> para liberar Pix e confirmação. Se negociou desconto (ex.: 15/30+ peças), informe em R$ que ele sai do valor.
  <div class="field"><label>Valor combinado (R$)</label><input name="manual_total" inputmode="decimal" required></div>
@@ -653,9 +707,20 @@ function manageOrder(o){$('#oForm').innerHTML=`<div class="card"><h2>${esc(o.cod
  <div id="scanList"></div><p id="scanMsg"></p>
  ${labelSectionHtml(o)}
  <p class="mut">Confirmar pagamento baixa o estoque uma única vez (transação no servidor em produção).</p>
- <p class="err" id="oErr"></p>
- <button class="btn" id="oSave">Salvar status</button>
- <p><button class="btn ghost" id="oPrint">Imprimir pedido</button></p></div>`;
+ </div><div class="modal-foot"><p class="err" id="oErr"></p>
+ <div class="modal-actions"><button class="btn" id="oSave">Salvar status</button>
+ <button class="btn ghost" id="oPrint">Imprimir pedido</button>
+ ${o.phone?`<a class="btn ghost" target="_blank" rel="noopener" href="https://wa.me/${esc(String(o.phone).replace(/\D/g,''))}">WhatsApp cliente</a>`:''}
+ <button class="btn ghost" type="button" id="cancelO">Fechar</button></div></div></div></div>`;
+ document.body.classList.add('modal-lock');
+ const closeOrder=()=>{if(dirty&&!confirm('Há alterações não salvas neste pedido. Fechar sem salvar?'))return;
+  finishOrderModal();window.scrollTo(0,orderScrollY);};
+ closeProductModal=closeOrder;
+ $('#closeO').onclick=closeOrder;$('#cancelO').onclick=closeOrder;
+ $('#oModal').onclick=e=>{if(e.target.id==='oModal')closeOrder();};
+ const markDirty=e=>{if(e.target.id!=='scanCode')dirty=true;};
+ $('#oModal').addEventListener('input',markDirty);
+ $('#oModal').addEventListener('change',markDirty);
  const items=o.items||o.lines||[];
  $('#oPrint').onclick=()=>printOrder(o);
  const sfGen=$('#sfGen');if(sfGen)sfGen.onclick=()=>{
@@ -687,18 +752,20 @@ function manageOrder(o){$('#oForm').innerHTML=`<div class="card"><h2>${esc(o.cod
   mt.onsubmit=async e=>{e.preventDefault();const f=new FormData(e.target);
   const v=K.parsePrice(f.get('manual_total'));if(!(v>0))return $('#oErr').textContent='Informe o valor combinado.';
   const d=Math.min(v,Math.max(0,K.parsePrice(f.get('discount'))||0));
-  if(C.demo){o.manual_total=v;o.total=v;o.discount_amount=d;o.manual_note=f.get('manual_note');o.status='aguardando_pagamento';saveDemo();render();}
+  if(C.demo){o.manual_total=v;o.total=v;o.discount_amount=d;o.manual_note=f.get('manual_note');o.status='aguardando_pagamento';saveDemo();finishOrderModal();render();window.scrollTo(0,orderScrollY);highlightSavedOrder(o.id);toast('Total final salvo ✓');}
   else{try{await AmoraDB.rpc(token,'set_manual_total',{p_order_id:o.id,p_total:v,p_note:f.get('manual_note')});
     if(d>0)await AmoraDB.rpc(token,'set_discount',{p_order_id:o.id,p_discount:d});
-    await loadAll();}
+    finishOrderModal();await loadAll();window.scrollTo(0,orderScrollY);highlightSavedOrder(o.id);
+    toast('Total final salvo ✓ Pix e confirmação liberados.');}
    catch(err){$('#oErr').textContent=err.message;}}};}
  const df=$('#df');if(df){const upd=()=>preview(K.orderBase(o),K.parsePrice(new FormData(df).get('discount'))||0,$('#dfFinal'));
   df.oninput=upd;upd();
   df.onsubmit=async e=>{e.preventDefault();
   const d=Math.max(0,K.parsePrice(new FormData(df).get('discount'))||0);
-  if(C.demo){o.discount_amount=Math.min(K.orderBase(o)??d,d);saveDemo();render();toast('Desconto salvo ✓');}
+  if(C.demo){o.discount_amount=Math.min(K.orderBase(o)??d,d);saveDemo();finishOrderModal();render();window.scrollTo(0,orderScrollY);highlightSavedOrder(o.id);toast('Desconto salvo ✓');}
   else{try{await AmoraDB.rpc(token,'set_discount',{p_order_id:o.id,p_discount:d});
-    toast('Desconto salvo ✓ O Pix/cartão já cobram o total final.');await loadAll();}
+    finishOrderModal();await loadAll();window.scrollTo(0,orderScrollY);highlightSavedOrder(o.id);
+    toast('Desconto salvo ✓ O Pix/cartão já cobram o total final.');}
    catch(err){$('#oErr').textContent=err.message;}}}}
  $('#oSave').onclick=async()=>{const s=$('#oStatus').value;
   if(o.status==='aguardando_confirmacao_valor'&&s!=='cancelado')
@@ -707,8 +774,10 @@ function manageOrder(o){$('#oForm').innerHTML=`<div class="card"><h2>${esc(o.cod
     for(const l of(o.items||o.lines||[])){const p=products.find(x=>x.id===l.product_id);
      if(p){p.stock=K.normalizeStock(p.stock);const sz=l.size==='3G'?'3XL':l.size;
       if(sz in p.stock)p.stock[sz]=Math.max(0,p.stock[sz]-l.qty);}}}
-   o.status=s;saveDemo();render();}
-  else{try{await AmoraDB.rpc(token,'set_order_status',{p_order_id:o.id,p_status:s});await loadAll();}
+   o.status=s;saveDemo();finishOrderModal();render();window.scrollTo(0,orderScrollY);highlightSavedOrder(o.id);toast('Status salvo ✓');}
+  else{try{await AmoraDB.rpc(token,'set_order_status',{p_order_id:o.id,p_status:s});
+    finishOrderModal();await loadAll();window.scrollTo(0,orderScrollY);highlightSavedOrder(o.id);
+    toast('Status salvo ✓');}
    catch(err){$('#oErr').textContent=err.message;}}};}
 function renderPix(){const s=settings||{};
  $('#tabOut').innerHTML=`<h1 class="page">Pix da loja</h1>
@@ -804,7 +873,9 @@ function renderSettings(){const s=settings||{},sd=s.sender||{};
   }catch(ex){err(/sender|column/i.test(ex.message)
    ?'Falta rodar o SQL 013 no Supabase para guardar o remetente.':ex.message);}};}
 $('#tabs').querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{
- if(dirty&&!confirm('Há alterações não salvas. Sair mesmo assim?'))return;dirty=false;tab=b.dataset.tab;render();});
+ if(dirty&&!confirm('Há alterações não salvas. Sair mesmo assim?'))return;
+ dirty=false;closeProductModal=null;document.body.classList.remove('modal-lock');
+ tab=b.dataset.tab;render();});
 window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();}});
 window.addEventListener('keydown',e=>{if(e.key==='Escape'&&closeProductModal)closeProductModal();});
 function saveSession(r){token=r.access_token;refreshToken=r.refresh_token||refreshToken;

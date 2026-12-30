@@ -211,3 +211,14 @@ body.modal-lock{overflow:hidden}
 .mf-line-item img{width:34px;height:34px;object-fit:cover;border-radius:8px;flex:0 0 auto}
 .mf-line-txt{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}
 .mf-line-item .mf-del{flex:0 0 auto;padding:4px 10px}
+
+/* Pedidos: gerenciar/venda manual em janela (mesmo modal do produto) */
+.ocard.just-saved{border-color:var(--pink);animation:savedPulse 1.1s ease-in-out 2}
+@media(prefers-reduced-motion:reduce){
+ .ocard.just-saved{animation:none;outline:3px solid var(--pink)}}
+.order-summary{border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin:0 0 14px}
+.order-summary p{margin:6px 0}
+.oitem{display:flex;align-items:center;gap:10px;padding:6px 0;min-width:0}
+.oitem img{width:36px;height:46px;object-fit:cover;border-radius:8px;flex:0 0 auto}
+.oitem-ph{width:36px;text-align:center;flex:0 0 auto}
+.oitem span{min-width:0;overflow-wrap:anywhere}
