@@ -16,12 +16,30 @@ const photosOf=p=>{const out=[];const push=u=>{if(u&&!out.includes(u)&&out.lengt
  push(p&&p.image_url);(Array.isArray(p&&p.images)?p.images:[]).forEach(x=>push(imgUrl(x)));return out;};
 const img=(p,cls)=>p.image_url?`<img class="${cls||''}" src="${esc(p.image_url)}" alt="Camisa ${esc(p.title)}" loading="lazy" onerror="this.outerHTML='<div class=\\'ph ${cls||''}\\' aria-hidden=true>👕</div>'">`
  :`<div class="ph ${cls||''}" aria-hidden="true">👕</div>`;
-function wLine(p){return p.wholesale_price!=null&&Number(p.wholesale_price)>0
- ?`<div class="wprice">Atacado a partir de 6 peças: ${K.money(p.wholesale_price)} por peça</div>`
+/* Plus Size (3XL/4XL com acréscimo): preço exibido acompanha o tamanho
+   escolhido; sem tamanho escolhido, só mostra o acréscimo se não houver
+   tamanho normal em estoque (aí o preço real é o Plus). Sem acréscimo
+   configurado, nada muda visualmente. */
+const onlyPlusInStock=p=>K.SIZES.some(sz=>K.isPlusSize(sz)&&K.stockOf(p,sz)>0)
+ &&!K.SIZES.some(sz=>!K.isPlusSize(sz)&&K.stockOf(p,sz)>0);
+const displaySize=(p,sel)=>sel||(onlyPlusInStock(p)?'3XL':null);
+function plusNote(p,size){const extra=K.plusExtraOf(p,'varejo');
+ if(!extra||!K.SIZES.some(sz=>K.isPlusSize(sz)&&K.stockOf(p,sz)>0))return '';
+ return K.isPlusSize(size)
+  ?`<div class="plusnote">Plus Size ${esc(size)}: já inclui +${K.money(extra)} no varejo</div>`
+  :`<div class="plusnote">3XL/4XL (Plus Size): +${K.money(extra)} no varejo</div>`;}
+function wLine(p,size){const w=K.unitPrice(p,size,'atacado');
+ return w!==null
+ ?`<div class="wprice">Atacado a partir de 6 peças: ${K.money(w)} por peça${K.isPlusSize(size)&&K.plusExtraOf(p,'atacado')?' (Plus Size '+esc(size)+')':''}</div>`
  :`<div class="wprice">Atacado a partir de 6 peças — consulte no WhatsApp</div>`;}
+const cartItem=(p,size)=>({product_id:p.id,sku:p.sku,title:p.title,club:p.club,type:p.type,size,qty:1,
+ retail_price:Number(p.retail_price),wholesale_price:p.wholesale_price,
+ plus_retail_extra:K.plusExtraOf(p,'varejo')||null,
+ plus_wholesale_extra:K.plusExtraOf(p,'atacado')||null,image_url:p.image_url||''});
 const isOut=p=>p.sold_out===true||K.SIZES.every(sz=>K.stockOf(p,sz)<=0);
-function card(p){const sizes=K.SIZES.map(sz=>{const st=K.stockOf(p,sz);
-  return `<button data-csize="${esc(p.id)}|${sz}" aria-pressed="false" ${st<=0?'disabled':''}>${sz}</button>`}).join('');
+function card(p){const selSize=cardSize[p.id]||null,showSize=displaySize(p,selSize);
+ const sizes=K.SIZES.map(sz=>{const st=K.stockOf(p,sz);
+  return `<button data-csize="${esc(p.id)}|${sz}" aria-pressed="${sz===selSize}" ${st<=0?'disabled':''}>${sz}</button>`}).join('');
  const fav=favs.includes(p.id),photos=photosOf(p);
  /* Mais de uma foto (frente/costas): setinhas + bolinhas na miniatura.
     As fotos extras NÃO entram no HTML inicial — só carregam ao passar. */
@@ -36,19 +54,22 @@ function card(p){const sizes=K.SIZES.map(sz=>{const st=K.stockOf(p,sz);
  <div class="sizelabel">Tamanho</div>
  <div class="sizes small" role="group" aria-label="Tamanhos de ${esc(p.title)}">${sizes}</div>
  <p class="choose">Escolha um tamanho para adicionar.</p>
- <div class="pricerow"><span>VAREJO</span><strong>${K.money(p.retail_price)}</strong></div>${wLine(p)}${isOut(p)?'<div class="outbadge">Esgotada</div>':''}
+ <div class="pricerow"><span>VAREJO</span><strong data-cardprice="${esc(p.id)}">${K.money(K.unitPrice(p,showSize,'varejo')??p.retail_price)}</strong></div><div data-cardw="${esc(p.id)}">${wLine(p,showSize)}${plusNote(p,showSize)}</div>${isOut(p)?'<div class="outbadge">Esgotada</div>':''}
  <div class="cardactions"><button class="btn add" data-cadd="${esc(p.id)}">+ Adicionar</button>
  <button class="btn ghost" data-open="${esc(p.id)}">Detalhes</button></div>
  </div></article>`;}
 const cardSize={};
 function bindCards(root){root.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>openDetail(b.dataset.open));
  root.querySelectorAll('[data-csize]').forEach(b=>b.onclick=()=>{const [id,sz]=b.dataset.csize.split('|');cardSize[id]=sz;
-  b.parentElement.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b?'true':'false'));});
+  b.parentElement.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b?'true':'false'));
+  const p=products.find(x=>x.id===id),art=b.closest('.card');if(!p||!art)return;
+  const pr=art.querySelector('[data-cardprice]'),wl=art.querySelector('[data-cardw]');
+  if(pr)pr.textContent=K.money(K.unitPrice(p,sz,'varejo')??p.retail_price);
+  if(wl)wl.innerHTML=wLine(p,sz)+plusNote(p,sz);});
  root.querySelectorAll('[data-cadd]').forEach(b=>b.onclick=()=>{const p=products.find(x=>x.id===b.dataset.cadd);if(!p)return;
   const size=cardSize[p.id];if(!size){toast('Escolha um tamanho na camisa para adicionar.');return;}
   const ex=cart.find(i=>i.product_id===p.id&&i.size===size);
-  if(ex)ex.qty++;else cart.push({product_id:p.id,sku:p.sku,title:p.title,club:p.club,type:p.type,size,qty:1,
-   retail_price:Number(p.retail_price),wholesale_price:p.wholesale_price,image_url:p.image_url||''});
+  if(ex)ex.qty++;else cart.push(cartItem(p,size));
   saveCart();toast('Camisa na sacola ✓');});
  /* Passar as fotos na miniatura, sem abrir o detalhe e sem re-renderizar
     o card (tamanho escolhido e sacola ficam intactos). A foto extra só é
@@ -185,7 +206,7 @@ function openDetail(id){const p=products.find(x=>x.id===id);if(!p)return;const p
  ${photos.length?`<img class="zoom" id="dImg" src="${esc(photos[0])}" alt="Camisa ${esc(p.title)} — toque para ampliar">`:'<div class="ph zoom">👕</div>'}
  ${photos.length>1?`<div class="thumbs" role="group" aria-label="Fotos da camisa">${photos.map((u,i)=>
   `<button type="button" data-thumb="${i}" aria-pressed="${i===0}" aria-label="Ver foto ${i+1} de ${photos.length}"><img src="${esc(u)}" alt="" loading="lazy"></button>`).join('')}</div>`:''}
- <div class="price">${K.money(p.retail_price)}</div>${wLine(p)}
+ <div class="price" id="dPrice">${K.money(K.unitPrice(p,displaySize(p,null),'varejo')??p.retail_price)}</div><div id="dWline">${wLine(p,displaySize(p,null))}${plusNote(p,displaySize(p,null))}</div>
  ${p.description?`<p>${esc(p.description)}</p>`:''}
  <h3>Escolha o tamanho (obrigatório)</h3><div class="sizes" role="group" aria-label="Tamanhos">
  ${K.SIZES.map(s=>{const st=K.stockOf(p,s);return `<button data-size="${s}" aria-pressed="false" ${st<=0?'disabled':''}>${s}${st<=0?' (esgotado)':''}</button>`}).join('')}</div>
@@ -199,17 +220,18 @@ function openDetail(id){const p=products.find(x=>x.id===id);if(!p)return;const p
   im.src=photos[+b.dataset.thumb];
   d.querySelectorAll('[data-thumb]').forEach(x=>x.setAttribute('aria-pressed',x===b?'true':'false'));});
  d.querySelectorAll('[data-size]').forEach(b=>b.onclick=()=>{size=b.dataset.size;
-  d.querySelectorAll('[data-size]').forEach(x=>x.setAttribute('aria-pressed',x===b?'true':'false'));});
+  d.querySelectorAll('[data-size]').forEach(x=>x.setAttribute('aria-pressed',x===b?'true':'false'));
+  $('#dPrice').textContent=K.money(K.unitPrice(p,size,'varejo')??p.retail_price);
+  $('#dWline').innerHTML=wLine(p,size)+plusNote(p,size);});
  $('#dShare').onclick=async()=>{const data={title:p.title,text:`${p.title} — ${K.money(p.retail_price)} na Amora Fut`,url:location.href};
   if(navigator.share)await navigator.share(data).catch(()=>{});
   else{await navigator.clipboard.writeText(data.text+' '+data.url).catch(()=>{});toast('Link copiado.');}};
  $('#dAdd').onclick=()=>{if(!size){$('#dErr').textContent='Escolha um tamanho para continuar.';return;}
   const ex=cart.find(i=>i.product_id===p.id&&i.size===size);
-  if(ex)ex.qty++;else cart.push({product_id:p.id,sku:p.sku,title:p.title,club:p.club,type:p.type,size,qty:1,
-   retail_price:Number(p.retail_price),wholesale_price:p.wholesale_price,image_url:p.image_url||''});
+  if(ex)ex.qty++;else cart.push(cartItem(p,size));
   saveCart();d.close();toast('Camisa na sacola ✓');};}
 function lineHtml(l,editable,order){return `<div class="line">${l.image_url?`<img src="${esc(l.image_url)}" alt="">`:'<div class="ph">👕</div>'}
- <div style="flex:1"><strong>${esc(l.title)}</strong><div class="mut">${esc(l.type||'')} · Tamanho ${esc(l.size)} · ${l.qty} × ${K.money(l.unit_price)} (${esc(K.appliedLabel(order,l))})</div>
+ <div style="flex:1"><strong>${esc(l.title)}</strong><div class="mut">${esc(l.type||'')} · Tamanho ${esc(l.size)}${l.plus_extra>0?' · Plus Size':''} · ${l.qty} × ${K.money(l.unit_price)} (${esc(K.appliedLabel(order,l))})</div>
  <strong>${K.money(l.line_total)}</strong></div>
  ${editable?`<div><button class="iconbtn" data-dec="${esc(l.product_id)}|${esc(l.size)}" aria-label="Diminuir">−</button>
  <button class="iconbtn" data-inc="${esc(l.product_id)}|${esc(l.size)}" aria-label="Aumentar">+</button>
@@ -580,7 +602,7 @@ function renderTrack(){$('#app').innerHTML=`<h1>Acompanhar pedido</h1>
   }catch(err){$('#trErr').textContent=err.message;}};}
 function renderHelp(){$('#app').innerHTML=`<h1>Ajuda</h1>
  <h2>Atacado</h2><p>A partir de 6 peças, misturando modelos, times, tamanhos e versões. O valor varia por modelo: definido, aparece na camisa; sem valor, consulte no WhatsApp e o Pix só libera após a confirmação do total. Com 15+ peças o preço melhora — e com 30+ melhora ainda mais.</p>
- <h2>Tamanhos</h2><p>P, M, G, GG, 2XL, 3XL e 4XL conforme estoque de cada modelo. Sem medidas conferidas publicadas — tire a dúvida no WhatsApp antes de fechar.</p>
+ <h2>Tamanhos</h2><p>P, M, G, GG, 2XL, 3XL e 4XL conforme estoque de cada modelo. Em alguns modelos os tamanhos 3XL/4XL (Plus Size) têm acréscimo no preço — o valor aparece na camisa ao escolher o tamanho, antes de fechar. Sem medidas conferidas publicadas — tire a dúvida no WhatsApp antes de fechar.</p>
  <h2>Entrega e frete</h2><p>No fechamento você pode digitar seu CEP e ver as opções de envio com preço e prazo estimado, somando o frete no total. Escolhendo uma opção de frete, você preenche nome completo, CPF e endereço de entrega no fechamento e a loja gera a etiqueta de envio pelo site; o código de rastreio aparece em “Acompanhar pedido”. Se preferir, finalize sem calcular e combine entrega/retirada no WhatsApp, sem preencher endereço.</p>
  <h2>Pagamento</h2><p>Pix na tela do pedido ou cartão de crédito parcelado pelo Mercado Pago, quando a loja tiver ativado. No Pix, confira favorecido e valor no app do banco. Os dados do cartão vão direto para o Mercado Pago, sem passar pela loja.</p>
  <h2>Trocas</h2><p>Fale no WhatsApp da loja para combinar; não há regra automática publicada aqui.</p>
@@ -599,6 +621,12 @@ async function load(){
    settings=JSON.parse(localStorage.getItem('af_demo_settings')||'null');}
   else{[products,settings]=await Promise.all([AmoraDB.publicProducts(),AmoraDB.publicSettings().catch(()=>null)]);}
  }catch(e){$('#app').innerHTML=`<p class="notice warn">Não foi possível carregar o catálogo agora. Tente de novo ou fale no <a href="${waLink('Olá! O site não carregou o catálogo.')}">WhatsApp</a>.</p>`;return;}
+ /* Sacola guardada no aparelho: preço/acréscimo seguem o catálogo atual
+    (o servidor recalcula igual), sem mudar itens/tamanhos/quantidades. */
+ cart.forEach(i=>{const p=products.find(x=>x.id===i.product_id);if(!p)return;
+  i.retail_price=Number(p.retail_price);i.wholesale_price=p.wholesale_price;
+  i.plus_retail_extra=K.plusExtraOf(p,'varejo')||null;
+  i.plus_wholesale_extra=K.plusExtraOf(p,'atacado')||null;});
  const avail=products.filter(p=>p.published!==false&&!isOut(p));
  const navCats=[...new Set(avail.map(p=>p.category).filter(Boolean))];
  const cats=[['Início','home'],['Destaques','destaques'],

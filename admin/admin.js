@@ -60,6 +60,7 @@ async function loadAll(){
   products=rows.map(r=>({...r,club:r.club||r.team||'',title:r.title||r.name||'',
    type:r.type||r.version||'Torcedor',
    wholesale_price:r.wholesale_defined_price??null,
+   plus_retail_extra:r.plus_retail_extra??null,plus_wholesale_extra:r.plus_wholesale_extra??null,
    image_url:r.image_url||firstImage(r.images),images:imageList(r)}));
   const s=await AmoraDB.adminList(token,'store_settings','&limit=1');settings=s[0]||{id:1};}
  heroDraft=null;$('#login').hidden=true;$('#panel').hidden=false;$('#tabs').hidden=false;$('#logout').hidden=false;$('#refreshBtn').hidden=false;$('#topbar').hidden=false;render();updateTopOffset();}
@@ -302,10 +303,11 @@ function renderProducts(){const cats=[...new Set(products.map(p=>p.category).fil
    <div class="info"><span class="sku">${esc(p.sku)}</span>
    <span class="badge ${p.published?'':'draft'}">${p.published?'Publicado':'Rascunho'}</span>
    ${p.featured?'<span class="badge feat">Destaque</span>':''}
+   ${K.hasPlusExtra(p)&&(K.stockOf(p,'3XL')>0||K.stockOf(p,'4XL')>0)?'<span class="badge plus">Plus Size 3XL/4XL</span>':''}
    <h3>${esc(p.title)}</h3>
    <div class="mut">${esc(p.club)} · ${esc(p.type)} · ${esc(p.category||'')}${p.season?' · '+esc(p.season):''}</div>
    <div><span class="price">${K.money(p.retail_price)}</span> <span class="mut">varejo ·
-   atacado ${p.wholesale_price!=null?K.money(p.wholesale_price)+' por peça':'a definir — loja mostra “consulte no WhatsApp”'}</span></div>
+   atacado ${p.wholesale_price!=null?K.money(p.wholesale_price)+' por peça':'a definir — loja mostra “consulte no WhatsApp”'}${K.hasPlusExtra(p)?' · 3XL/4XL: +'+K.money(K.plusExtraOf(p,'varejo'))+' varejo'+(K.plusExtraOf(p,'atacado')?' / +'+K.money(K.plusExtraOf(p,'atacado'))+' atacado':''):''}</span></div>
    <div class="mut">Estoque: ${stockTotal(p)} (${stockSummary(p)})</div>
    <div class="pactions"><button class="btn navy small" data-edit="${esc(p.id)}">Editar</button>
    <button class="btn ghost small" data-dup="${esc(p.id)}">Duplicar</button>
@@ -331,7 +333,7 @@ function renderProducts(){const cats=[...new Set(products.map(p=>p.category).fil
    catch(err){toast('Não consegui excluir: '+err.message);}});};
  ['pSearch','pStatus','pType','pCat'].forEach(id=>$('#'+id).oninput=list);list();updateTopOffset();
  $('#newP').onclick=()=>editProduct({id:'',sku:K.nextSku(products),club:'',title:'',season:'',supplier:'',
-  category:'Brasileiras',type:'Torcedor',retail_price:95,wholesale_price:null,featured:false,published:false,
+  category:'Brasileiras',type:'Torcedor',retail_price:95,wholesale_price:null,plus_retail_extra:null,plus_wholesale_extra:null,featured:false,published:false,
   image_url:'',images:[],description:'',stock:{P:0,M:0,G:0,GG:0,'2XL':0,'3XL':0,'4XL':0}});}
 function editProduct(p){dirty=false;listScrollY=window.scrollY;
  const st=K.normalizeStock(p.stock);const photos=imageList(p);
@@ -361,6 +363,10 @@ function editProduct(p){dirty=false;listScrollY=window.scrollY;
  <div class="field"><label>Varejo (R$)</label><input name="retail_price" inputmode="decimal" value="${p.retail_price??''}">
  <span class="mut">Sugestão: Torcedor 95 · Jogador 115 · Retrô 140. Aceita vírgula (ex.: 95,00).</span></div>
  <div class="field"><label>Atacado por peça (R$, vazio = consulte no WhatsApp)</label><input name="wholesale_price" inputmode="decimal" value="${p.wholesale_price??''}"></div>
+ <div class="field"><label>Acréscimo 3XL/4XL no varejo (R$, opcional)</label><input name="plus_retail_extra" inputmode="decimal" value="${p.plus_retail_extra??''}" placeholder="Ex.: 20">
+ <span class="mut">Plus Size: quanto a mais custa o 3XL/4XL no varejo, na mesma camisa. Vazio ou 0 = mesmo preço dos outros tamanhos. Na loja o preço sobe ao escolher 3XL/4XL.</span></div>
+ <div class="field"><label>Acréscimo 3XL/4XL no atacado (R$, opcional)</label><input name="plus_wholesale_extra" inputmode="decimal" value="${p.plus_wholesale_extra??''}" placeholder="Ex.: 15">
+ <span class="mut">Quanto a mais custa o 3XL/4XL por peça no atacado. Sem valor de atacado definido, a loja continua mostrando “consulte no WhatsApp”.</span></div>
  <fieldset><legend>Estoque por tamanho</legend><div class="stockgrid">${K.SIZES.map(s=>
   `<label>${s} <input name="stock_${s}" type="number" min="0" step="1" value="${st[s]||0}"></label>`).join('')}</div></fieldset>
  <div class="field"><label>Descrição</label><textarea name="description" rows="3">${esc(p.description||'')}</textarea></div>
@@ -413,7 +419,9 @@ function editProduct(p){dirty=false;listScrollY=window.scrollY;
    supplier:f.get('supplier')==='Outro'?(f.get('supplier_other')||'').trim():f.get('supplier'),
    category:f.get('category'),
    type:f.get('type'),retail_price:K.parsePrice(f.get('retail_price')),
-   wholesale_price:K.parsePrice(f.get('wholesale_price')),image_url:images[0]||'',images,
+   wholesale_price:K.parsePrice(f.get('wholesale_price')),
+   plus_retail_extra:K.parsePrice(f.get('plus_retail_extra')),
+   plus_wholesale_extra:K.parsePrice(f.get('plus_wholesale_extra')),image_url:images[0]||'',images,
    description:f.get('description').trim(),featured:!!f.get('featured'),published:!!f.get('published'),
    stock:Object.fromEntries(K.SIZES.map(s=>[s,Math.max(0,parseInt(f.get('stock_'+s))||0)]))};
   const errs=K.validateProduct(row);if(errs.length){saveBtn.disabled=false;saveBtn.textContent='Salvar produto';return $('#pfErr').textContent=errs.join(' ');}
@@ -424,6 +432,7 @@ function editProduct(p){dirty=false;listScrollY=window.scrollY;
    else{const dbRow={sku:row.sku,club:row.club,title:row.title,season:row.season,
      supplier:row.supplier,category:row.category,type:row.type,
      retail_price:row.retail_price,wholesale_defined_price:row.wholesale_price,
+     plus_retail_extra:row.plus_retail_extra,plus_wholesale_extra:row.plus_wholesale_extra,
      image_url:row.image_url,images:row.images,
      description:row.description,featured:row.featured,published:row.published,stock:row.stock,
      name:row.title,team:row.club,version:row.type,price:row.retail_price,
@@ -432,7 +441,12 @@ function editProduct(p){dirty=false;listScrollY=window.scrollY;
      const taken=new Set(fresh.map(x=>x.sku));
      if(taken.has(dbRow.sku))dbRow.sku=K.nextSku(fresh);}
     dbRow.id=p.id||newProductId(); /* id TEXT único; banco também tem default af-<uuid> */
-    await AmoraDB.adminUpsert(token,'amora_products',dbRow);
+    try{await AmoraDB.adminUpsert(token,'amora_products',dbRow);}
+    catch(err){/* SQL 016 ainda não rodado: salva o resto e avisa que o acréscimo não gravou */
+     if(!/plus_(retail|wholesale)_extra|schema cache/i.test(err.message))throw err;
+     const semPlus={...dbRow};delete semPlus.plus_retail_extra;delete semPlus.plus_wholesale_extra;
+     await AmoraDB.adminUpsert(token,'amora_products',semPlus);
+     setTimeout(()=>toast('Produto salvo, mas o acréscimo 3XL/4XL NÃO gravou: falta rodar o SQL 016 no Supabase.'),2800);}
     savedRef={id:dbRow.id,sku:dbRow.sku};await recordStockEntries({...row,sku:dbRow.sku,id:dbRow.id},prevStock);}
    dirty=false;closeProductModal=null;document.body.classList.remove('modal-lock');
    toast('Produto salvo ✓ A vitrine reflete ao recarregar.');await loadAll();
@@ -486,7 +500,7 @@ function renderOrders(){$('#tabOut').innerHTML=`<h1 class="page">Pedidos e venda
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv'}));
   a.download='amora-fut-pedidos.csv';a.click();};
  $('#manual').onclick=()=>{dirty=false;orderScrollY=window.scrollY;const sorted=[...products].sort((a,b)=>String(a.title||a.club).localeCompare(String(b.title||b.club),'pt-BR'));
-  const prodLabel=p=>`${p.sku?p.sku+' · ':''}${p.title||p.club||'Sem nome'}${p.season?' '+p.season:''} · ${p.type||''} · ${K.money(p.retail_price)}`;
+  const prodLabel=p=>`${p.sku?p.sku+' · ':''}${p.title||p.club||'Sem nome'}${p.season?' '+p.season:''} · ${p.type||''} · ${K.money(p.retail_price)}${K.hasPlusExtra(p)?' · 3XL/4XL +'+K.money(K.plusExtraOf(p,'varejo')):''}`;
   const added=[]; // itens já adicionados (lista compacta abaixo da caixa)
   $('#oForm').innerHTML=`<div class="modal-backdrop" id="oModal"><div class="modal-box" role="dialog" aria-modal="true" aria-label="Venda manual">
   <div class="modal-head"><h2>Venda manual</h2>
@@ -543,10 +557,14 @@ function renderOrders(){$('#tabOut').innerHTML=`<h1 class="page">Pedidos e venda
    $('#mfFinal').textContent=total>0?`Itens: ${K.money(total)}${d?` · Desconto: − ${K.money(d)}`:''}${fr?` · Frete: ${K.money(fr)}`:''} · Total final: ${K.money(Math.max(0,total-d)+fr)}`:'';};
   $('#mfSearch').oninput=e=>{const q=K.norm(e.target.value);
    [...sel.options].forEach(o=>{if(o.value)o.hidden=!!q&&!K.norm(o.textContent).includes(q);});};
+  const suggestUnit=()=>{const p=products.find(x=>String(x.id)===sel.value);if(!p)return;
+   const u=K.unitPrice(p,sizeSel.value,'varejo');
+   if(u!=null)unit.value=String(u).replace('.',',');};
   sel.onchange=()=>{const p=products.find(x=>String(x.id)===sel.value);
    sizeSel.innerHTML=p?sizeOptions(p):'';
    const first=p&&K.SIZES.find(z=>K.stockOf(p,z)>0);if(first)sizeSel.value=first;
-   if(p&&p.retail_price!=null)unit.value=String(p.retail_price).replace('.',',');};
+   suggestUnit();};
+  sizeSel.onchange=suggestUnit;
   $('#mfAdd').onclick=()=>{const p=products.find(x=>String(x.id)===sel.value);
    const size=sizeSel.value,qty=parseInt($('#mfQty').value)||0,u=K.parsePrice(unit.value);
    const err=m=>{$('#mfErr').textContent=m;};

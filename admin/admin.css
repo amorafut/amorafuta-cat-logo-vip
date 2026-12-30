@@ -72,6 +72,7 @@ input[type=file]{width:100%;padding:12px;font-size:16px;border:1px dashed var(--
  background:#e6f4ec;color:var(--ok);border:1px solid #bfe3cf;margin-left:6px;vertical-align:middle}
 .badge.draft{background:#fff3cd;color:#664d03;border-color:#ffe69c}
 .badge.feat{background:var(--navy);color:#fff;border-color:var(--navy)}
+.badge.plus{background:#fde7f3;color:#a4136b;border-color:#f5b8da}
 .pcard h3{margin:4px 0;font-size:18px;color:var(--navy)}
 .mut{color:var(--mut);font-size:14px}
 .price{font-size:20px;font-weight:900;color:var(--navy)}

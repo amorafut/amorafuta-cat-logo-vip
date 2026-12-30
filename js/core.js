@@ -17,20 +17,45 @@ const money=v=>'R$ '+Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:
 function validatePhoneBR(v){const d=String(v||'').replace(/\D/g,'').replace(/^55(?=\d{10,11}$)/,'');
  if(!/^[1-9][0-9]9\d{8}$/.test(d))return{ok:false,error:'Informe um celular brasileiro válido com DDD (ex.: 85 99999-9999).'};
  return{ok:true,digits:'55'+d,display:'('+d.slice(0,2)+') '+d.slice(2,7)+'-'+d.slice(7)};}
+/* Plus Size: 3XL/4XL podem custar mais no MESMO produto (acréscimo em R$
+   por camisa, varejo e atacado separados). Vazio/0 = sem acréscimo.
+   Atacado sem valor definido continua "consulte no WhatsApp": acréscimo
+   sozinho nunca inventa preço de atacado. */
+const PLUS_SIZES=['3XL','4XL'];
+const isPlusSize=size=>PLUS_SIZES.includes(size==='3G'?'3XL':size);
+function plusExtraOf(p,kind){const v=parsePrice(p&&(kind==='atacado'
+ ?p.plus_wholesale_extra:p.plus_retail_extra));
+ return v!==null&&v>0?Math.round(v*100)/100:0;}
+const hasPlusExtra=p=>plusExtraOf(p,'varejo')>0||plusExtraOf(p,'atacado')>0;
+/* Preço final por tamanho. kind: 'varejo'|'atacado'. Atacado sem valor
+   definido devolve null (consulte no WhatsApp), mesmo com acréscimo. */
+function unitPrice(p,size,kind){const base=parsePrice(p&&(kind==='atacado'
+  ?p.wholesale_price:p.retail_price));
+ if(base===null||!(base>0))return null;
+ return Math.round((base+(isPlusSize(size)?plusExtraOf(p,kind):0))*100)/100;}
 function validateProduct(p){const e=[];const r=parsePrice(p.retail_price),w=parsePrice(p.wholesale_price);
+ const pr=parsePrice(p.plus_retail_extra),pw=parsePrice(p.plus_wholesale_extra);
  if(!String(p.club||'').trim())e.push('Informe o clube.');if(!(r>0))e.push('Informe o preço de varejo.');
  if(w!==null&&!(w>0))e.push('Atacado deve ser maior que zero ou ficar vazio.');
  if(w!==null&&r!==null&&w>r)e.push('Atacado maior que o varejo: confira, parece erro.');
+ if(pr!==null&&pr<0)e.push('Acréscimo 3XL/4XL do varejo não pode ser negativo.');
+ if(pw!==null&&pw<0)e.push('Acréscimo 3XL/4XL do atacado não pode ser negativo.');
+ if(w!==null&&r!==null&&w+Math.max(0,pw||0)>r+Math.max(0,pr||0))
+  e.push('No 3XL/4XL o atacado ficaria maior que o varejo: confira os acréscimos.');
  return e;}
-/* items: {product_id,sku,title,club,type,size,qty,retail_price,wholesale_price,image_url} */
+/* items: {product_id,sku,title,club,type,size,qty,retail_price,wholesale_price,
+   plus_retail_extra,plus_wholesale_extra,image_url} */
 function priceCart(items){const qty=items.reduce((a,i)=>a+i.qty,0);const wholesale=qty>=6;
  const missing=[];let retailTotal=0,total=0,savings=0;
- const lines=items.map(i=>{const retail=parsePrice(i.retail_price)||0;const w=parsePrice(i.wholesale_price);
+ const lines=items.map(i=>{const retail=unitPrice(i,i.size,'varejo')||0;
+  const wUnit=unitPrice(i,i.size,'atacado');
   retailTotal+=retail*i.qty;let unit=retail,applied='varejo';
-  if(wholesale){if(w!==null&&w>0&&w<=retail){unit=w;applied='atacado';}
+  if(wholesale){if(wUnit!==null&&wUnit<=retail){unit=wUnit;applied='atacado';}
    else if(!missing.find(m=>m.product_id===i.product_id))missing.push({product_id:i.product_id,sku:i.sku,title:i.title});}
   total+=unit*i.qty;savings+=(retail-unit)*i.qty;
-  return{...i,unit_price:unit,line_total:Math.round(unit*i.qty*100)/100,applied};});
+  return{...i,unit_price:unit,retail_unit_price:retail,
+   plus_extra:isPlusSize(i.size)?plusExtraOf(i,applied):0,
+   line_total:Math.round(unit*i.qty*100)/100,applied};});
  const blocked=wholesale&&missing.length>0;
  return{qty,type:wholesale?'atacado':'varejo',lines,missing,blocked,
   retail_total:Math.round(retailTotal*100)/100,
@@ -234,5 +259,5 @@ function heroSlots(products,ids){const list=Array.isArray(products)?products:[];
   slots[i]={product:p||null,auto:true,chosenId:chosen[i]};}
  return slots;}
 const heroProducts=(products,ids)=>heroSlots(products,ids).map(s=>s.product).filter(Boolean);
-const api={heroEligible,normalizeHeroIds,heroSlots,heroProducts,UFS,digitsOnly,validateCPF,validateCNPJ,formatDocument,maskCPF,maskCEP,fullNameOk,validateDelivery,superfreteServiceId,superfreteStatusLabel,SIZES,normalizeStock,stockOf,RETAIL_SUGGESTION,norm,parsePrice,money,validatePhoneBR,validateProduct,priceCart,appliedLabel,shippingOf,totalLabel,discountOf,orderBase,orderTotal,effectiveDiscount,paymentLabel,pixPayload,validatePixPayload,crc16,idempotencyKey,dashboard,nextSku,labelCode,stockAdditions,CODE128_PATTERNS,code128Values,code128Modules,expandLabels,stockLabelGroups,labelsPerA4Sheet,labelTitleFontMm,normLabelCode,checkScan};
+const api={PLUS_SIZES,isPlusSize,plusExtraOf,hasPlusExtra,unitPrice,heroEligible,normalizeHeroIds,heroSlots,heroProducts,UFS,digitsOnly,validateCPF,validateCNPJ,formatDocument,maskCPF,maskCEP,fullNameOk,validateDelivery,superfreteServiceId,superfreteStatusLabel,SIZES,normalizeStock,stockOf,RETAIL_SUGGESTION,norm,parsePrice,money,validatePhoneBR,validateProduct,priceCart,appliedLabel,shippingOf,totalLabel,discountOf,orderBase,orderTotal,effectiveDiscount,paymentLabel,pixPayload,validatePixPayload,crc16,idempotencyKey,dashboard,nextSku,labelCode,stockAdditions,CODE128_PATTERNS,code128Values,code128Modules,expandLabels,stockLabelGroups,labelsPerA4Sheet,labelTitleFontMm,normLabelCode,checkScan};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;g.AmoraCore=api;})(typeof window!=='undefined'?window:globalThis);
